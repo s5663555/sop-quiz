@@ -34,7 +34,8 @@ $('btn-signup').onclick = async () => {
   if ($('pw').value.length < 8) { $('login-err').textContent = '密碼至少 8 碼'; return; }
   const { data, error } = await sb.auth.signUp({ email: $('email').value.trim(), password: $('pw').value, options: { emailRedirectTo: location.origin + location.pathname } });
   if (error) { $('login-err').textContent = /Database error|未受邀/.test(error.message) ? '此 Email 未受邀，或邀請已超過 3 天，請洽主管重新邀請。' : error.message; return; }
-  if (data.session) boot(); else $('login-err').textContent = '帳號已建立，請到信箱點確認連結，再回來登入。';
+  if (data.session) { history.replaceState(null, '', location.pathname); boot(); }
+  else $('login-err').textContent = '帳號已建立，請到信箱點確認連結，再回來登入。';
 };
 $('btn-forgot').onclick = async () => {
   const email = $('email').value.trim();
@@ -187,17 +188,50 @@ async function loadPending() {
 }
 
 // ---------- 主管帳號 ----------
+function inviteMail(email) {
+  const link = `${location.origin}${location.pathname}?invite=${encodeURIComponent(email)}`;
+  const su = '晨禎 SOP 線上測驗：主管後台帳號邀請';
+  const body = `您好，\n\n邀請您使用「晨禎 SOP 線上測驗」主管後台，可查看同仁測驗成績、題庫與答對率。\n\n請在 3 天內完成帳號設定：\n1. 開啟以下連結（Email 已自動帶入）：\n${link}\n2. 輸入您自訂的密碼（至少 8 碼）\n3. 按「受邀第一次使用」，完成後即可登入\n\n之後登入請使用：${location.origin}${location.pathname}\n邀請逾期或忘記密碼，請回覆此信重新開通。`;
+  return { gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`,
+           mailto: `mailto:${email}?subject=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`, body };
+}
+function sendInvite(email) {
+  const m = inviteMail(email);
+  window.open(m.gmail, '_blank');
+  $('m-err').innerHTML = `<span class="ok">已開啟 Gmail 邀請信草稿，請確認後按寄出。</span> 沒有跳出來？<a href="${esc(m.gmail)}" target="_blank">開啟 Gmail</a>｜<a href="${esc(m.mailto)}">用其他郵件程式</a>｜<a href="#" id="m-copy">複製信件內容</a>`;
+  $('m-copy').onclick = (e) => { e.preventDefault(); navigator.clipboard.writeText(m.body); e.target.textContent = '已複製'; };
+}
 async function loadMgr() {
   const rows = await rpc('admin_managers');
   $('m-table').innerHTML = '<tr><th>Email</th><th>身分</th><th>狀態</th><th>邀請期限</th><th>邀請人</th><th></th></tr>' +
-    rows.map((r) => `<tr><td>${esc(r.email)}</td><td>${r.role === 'admin' ? '管理員' : '主管'}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td>
-      <td style="white-space:nowrap">${r.status === '邀請已過期' ? `<button class="small" data-re="${esc(r.email)}">重新邀請</button> ` : ''}${r.role === 'admin' ? '' : `<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`}</td></tr>`).join('');
-  $('m-table').querySelectorAll('button[data-rm]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_remove', { p_email: b.dataset.rm }); loadMgr(); });
-  $('m-table').querySelectorAll('button[data-re]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_invite', { p_email: b.dataset.re }); loadMgr(); });
+    rows.map((r) => {
+      const btns = [];
+      if (r.role !== 'admin') {
+        if (r.status === '等待對方設定密碼') btns.push(`<button class="small" data-send="${esc(r.email)}">寄邀請信</button>`);
+        if (r.status === '邀請已過期') btns.push(`<button class="small" data-re="${esc(r.email)}">重新邀請</button>`);
+        if (r.status === '已啟用') btns.push(`<button class="small ghost" data-reset="${esc(r.email)}">重設密碼</button>`);
+        btns.push(`<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`);
+      }
+      return `<tr><td>${esc(r.email)}</td><td>${r.role === 'admin' ? '管理員' : '主管'}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td><td style="white-space:nowrap">${btns.join(' ')}</td></tr>`;
+    }).join('');
+  const act = (sel, fn) => $('m-table').querySelectorAll(sel).forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    let r;
+    try { r = await fn(b); } catch (e) { $('m-err').textContent = e.message; }
+    if (r !== 'skip') loadMgr();
+  });
+  act('button[data-send]', async (b) => sendInvite(b.dataset.send));
+  act('button[data-re]', async (b) => { await rpc('admin_manager_invite', { p_email: b.dataset.re }); sendInvite(b.dataset.re); });
+  act('button[data-rm]', async (b) => { await rpc('admin_manager_remove', { p_email: b.dataset.rm }); });
+  act('button[data-reset]', async (b) => {
+    if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.disabled = false; b.textContent = '確定重設？'; return 'skip'; }
+    await rpc('admin_manager_reset', { p_email: b.dataset.reset }); sendInvite(b.dataset.reset);
+  });
 }
 $('m-add').onclick = async () => {
   $('m-err').textContent = '';
-  try { await rpc('admin_manager_invite', { p_email: $('m-email').value }); $('m-email').value = ''; loadMgr(); }
+  const email = $('m-email').value.trim().toLowerCase();
+  try { await rpc('admin_manager_invite', { p_email: email }); $('m-email').value = ''; await loadMgr(); sendInvite(email); }
   catch (e) { $('m-err').textContent = e.message; }
 };
 
@@ -269,4 +303,11 @@ $('file-s').onchange = async (e) => {
   e.target.value = '';
 };
 
+const inv = new URLSearchParams(location.search).get('invite');
+if (inv) {
+  $('email').value = inv;
+  $('login-err').innerHTML = '<span class="ok">歡迎！請輸入您自訂的密碼（至少 8 碼），再按「受邀第一次使用」。</span>';
+  $('btn-signup').classList.remove('ghost');
+  $('pw').setAttribute('autocomplete', 'new-password');
+}
 boot();
