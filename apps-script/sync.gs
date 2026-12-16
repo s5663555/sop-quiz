@@ -3,13 +3,13 @@
  *
  * 一次性設定：
  *   1. 到 https://script.google.com 建立新專案，把這整份貼上（取代預設內容）並儲存。
- *   2. 上方函式選單選「setup」，按「執行」，依畫面授權（讀取試算表、連線外部網址）。
+ *   2. 左側「專案設定」（齒輪）→「指令碼屬性」→ 新增屬性：名稱 SYNC_SECRET，值填同步金鑰 → 儲存。
+ *   3. 回到編輯器，上方函式選單選「setup」，按「執行」，依畫面授權（讀取試算表、連線外部網址）。
  * 之後每 30 分鐘自動檢查兩份試算表，有變動才同步；手動想立即同步可執行「syncAll」。
  */
 const CONFIG = {
   SUPABASE_URL: 'https://raiygmdhijtruwecpwqk.supabase.co',
   SUPABASE_KEY: 'sb_publishable_mycrMHaeCHEF1pq0mPWdTw_dob5Rqzd',
-  SYNC_SECRET: '__SYNC_SECRET__',
   QUESTION_SHEET_ID: '1T4V4Wix9hhfqBrKzbEHWtJzimucLwFFHtAOYX6phRBg', // SOP題庫_填充題版
   ROSTER_SHEET_ID: '182F5PqqWTg_KLc8CaP31EZjIDKSLxDb6NSs_YOLLNDE',   // 新人報到追蹤系統
   EVERY_MINUTES: 30,
@@ -18,7 +18,9 @@ const CONFIG = {
 function setup() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('syncAll').timeBased().everyMinutes(CONFIG.EVERY_MINUTES).create();
-  PropertiesService.getScriptProperties().deleteAllProperties(); // 強制第一次完整同步
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SYNC_SECRET')) throw new Error('請先在「專案設定 → 指令碼屬性」新增 SYNC_SECRET');
+  props.deleteProperty('hash_questions'); props.deleteProperty('hash_roster'); // 強制第一次完整同步
   syncAll();
 }
 
@@ -54,7 +56,8 @@ function pushIfChanged_(key, fn, body) {
   const hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, json, Utilities.Charset.UTF_8));
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('hash_' + key) === hash) return; // 沒有變動
-  body.p_secret = CONFIG.SYNC_SECRET;
+  body.p_secret = props.getProperty('SYNC_SECRET');
+  if (!body.p_secret) throw new Error('找不到指令碼屬性 SYNC_SECRET');
   const res = UrlFetchApp.fetch(CONFIG.SUPABASE_URL + '/rest/v1/rpc/' + fn, {
     method: 'post',
     contentType: 'application/json',
