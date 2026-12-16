@@ -124,9 +124,15 @@ async function loadPending() {
 // ---------- 名單待確認 ----------
 async function loadHr() {
   const rows = await rpc('admin_hr_unmatched');
-  $('h-table').innerHTML = rows.length ? '<tr><th>類別</th><th>生效日</th><th>結束日</th><th>HR 記錄部門</th><th>姓名</th><th>通訊錄部門</th></tr>' +
-    rows.map((r) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td></tr>`).join('')
+  $('h-table').innerHTML = rows.length ? '<tr><th>類別</th><th>生效日</th><th>結束日</th><th>HR 記錄部門</th><th>姓名</th><th>通訊錄部門</th><th></th></tr>' +
+    rows.map((r, i) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td><td><button class="small" data-i="${i}">是同一人</button></td></tr>`).join('')
     : '<tr><td class="mute">沒有需要確認的人員。</td></tr>';
+  $('h-table').querySelectorAll('button').forEach((b) => b.onclick = async () => {
+    const r = rows[Number(b.dataset.i)];
+    b.disabled = true;
+    await rpc('admin_hr_confirm', { p_name: r.name, p_hr_dept: r.hr_dept, p_roster_dept: r.roster_dept });
+    loadHr();
+  });
 }
 
 // ---------- 同步狀態 ----------

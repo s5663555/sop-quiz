@@ -528,3 +528,6 @@ revoke all on function public.sync_check(text), public.sync_questions(text, json
   public.admin_sync_status() from public, anon, authenticated;
 grant execute on function public.sync_questions(text, jsonb), public.sync_roster(text, jsonb, jsonb) to anon, authenticated;
 grant execute on function public.admin_sync_status() to authenticated;
+
+-- ---------- 名單人工確認（HR 部門與通訊錄不同但為同一人） ----------
+-- 見 migration hr_overrides：hr_overrides 表、staff_inactive 與 admin_hr_unmatched 納入確認、admin_hr_confirm RPC。
