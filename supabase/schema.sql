@@ -535,3 +535,7 @@ grant execute on function public.admin_sync_status() to authenticated;
 -- ---------- 主管帳號限制與題庫檢視（migration lock_signup_and_question_view） ----------
 -- 移除 auto_confirm_manager；新增 only_manager_signup 觸發器：auth.users 新增時 Email 不在 managers 即拒絕。
 -- admin_questions(p_work_item)：主管檢視該工項全部題目、答案、可接受答案、回饋（含停用題）。
+
+-- ---------- 主管邀請（migration manager_invites） ----------
+-- managers 加 invite_until／added_by／added_at；only_manager_signup 只允許邀請期限內的 Email 註冊，註冊後關閉邀請。
+-- admin_managers()、admin_manager_invite(email)（3 天期限）、admin_manager_remove(email)（不能移除自己）。

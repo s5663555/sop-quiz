@@ -14,8 +14,8 @@
     <h2>主管登入</h2>
     <label for="email">Email</label><input type="email" id="email" autocomplete="username">
     <label for="pw">密碼</label><input type="password" id="pw" autocomplete="current-password">
-    <div class="row" style="margin-top:12px"><button id="btn-login">登入</button><button class="ghost" id="btn-forgot">忘記密碼</button></div>
-    <p class="mute">僅限主管名單內的帳號。忘記密碼時輸入 Email 後按「忘記密碼」，系統會寄重設連結到信箱。</p>
+    <div class="row" style="margin-top:12px"><button id="btn-login">登入</button><button class="ghost" id="btn-forgot">忘記密碼</button><button class="ghost" id="btn-signup">受邀第一次使用</button></div>
+    <p class="mute">僅限主管名單內的帳號。受邀的新主管請在 3 天內輸入受邀 Email 與自訂密碼（至少 8 碼），按「受邀第一次使用」。忘記密碼時輸入 Email 後按「忘記密碼」，系統會寄重設連結到信箱。</p>
     <div class="err" id="login-err"></div>
   </section>
 
@@ -35,6 +35,7 @@
       <button data-t="t-pending">待複核 <span id="pending-n"></span></button>
       <button data-t="t-import">資料同步</button>
       <button data-t="t-hr">名單待確認</button>
+      <button data-t="t-mgr">主管帳號</button>
     </div>
 
     <div id="t-attempts" class="card tab">
@@ -88,6 +89,12 @@
     <div id="t-hr" class="card tab hidden">
       <p class="mute">HR 異動記錄中有此姓名、但部門和通訊錄對不上的人，系統不會自動停用。確認是同一人後按「是同一人」，系統就會依 HR 記錄停用，之後同步也會保留這個確認。</p>
       <div class="scroll"><table id="h-table"></table></div>
+    </div>
+    <div id="t-mgr" class="card tab hidden">
+      <p class="mute">新增主管：輸入對方 Email 按「邀請」，再把後台網址告訴對方。對方須在 3 天內到登入頁輸入該 Email 與自己的密碼，按「受邀第一次使用」。沒有人會知道對方的密碼；邀請過期可再按一次邀請。移除後對方即無法看到資料。</p>
+      <div class="row"><div style="flex:1;min-width:220px"><input type="email" id="m-email" placeholder="新主管 Email"></div><button id="m-add">邀請</button></div>
+      <div class="err" id="m-err"></div>
+      <div class="scroll" style="margin-top:12px"><table id="m-table"></table></div>
     </div>
   </section>
 </main>

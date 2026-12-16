@@ -22,6 +22,13 @@ $('btn-login').onclick = async () => {
   const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
   if (error) $('login-err').textContent = error.message.includes('Invalid') ? 'Email 或密碼錯誤' : error.message; else boot();
 };
+$('btn-signup').onclick = async () => {
+  $('login-err').textContent = '';
+  if ($('pw').value.length < 8) { $('login-err').textContent = '密碼至少 8 碼'; return; }
+  const { data, error } = await sb.auth.signUp({ email: $('email').value.trim(), password: $('pw').value, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (error) { $('login-err').textContent = /Database error|未受邀/.test(error.message) ? '此 Email 未受邀，或邀請已超過 3 天，請洽主管重新邀請。' : error.message; return; }
+  if (data.session) boot(); else $('login-err').textContent = '帳號已建立，請到信箱點確認連結，再回來登入。';
+};
 $('btn-forgot').onclick = async () => {
   const email = $('email').value.trim();
   if (!email) { $('login-err').textContent = '請先輸入 Email'; return; }
@@ -62,7 +69,7 @@ async function boot() {
 $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => {
   $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.t));
-  ({ 't-bank': loadBankItems, 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
+  ({ 't-bank': loadBankItems, 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-mgr': loadMgr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
 });
 
 // ---------- 成績紀錄 ----------
@@ -161,6 +168,22 @@ async function loadPending() {
     refreshPendingCount(); loadAttempts();
   });
 }
+
+// ---------- 主管帳號 ----------
+async function loadMgr() {
+  const rows = await rpc('admin_managers');
+  const me = $('who').textContent;
+  $('m-table').innerHTML = '<tr><th>Email</th><th>狀態</th><th>邀請期限</th><th>邀請人</th><th></th></tr>' +
+    rows.map((r) => `<tr><td>${esc(r.email)}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td>
+      <td style="white-space:nowrap">${r.status === '邀請已過期' ? `<button class="small" data-re="${esc(r.email)}">重新邀請</button> ` : ''}${r.email.toLowerCase() === me.toLowerCase() ? '' : `<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`}</td></tr>`).join('');
+  $('m-table').querySelectorAll('button[data-rm]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_remove', { p_email: b.dataset.rm }); loadMgr(); });
+  $('m-table').querySelectorAll('button[data-re]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_invite', { p_email: b.dataset.re }); loadMgr(); });
+}
+$('m-add').onclick = async () => {
+  $('m-err').textContent = '';
+  try { await rpc('admin_manager_invite', { p_email: $('m-email').value }); $('m-email').value = ''; loadMgr(); }
+  catch (e) { $('m-err').textContent = e.message; }
+};
 
 // ---------- 名單待確認 ----------
 async function loadHr() {
