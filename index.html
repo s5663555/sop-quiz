@@ -4,16 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>晨禎 SOP 線上測驗</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header><h1>晨禎 SOP 線上測驗</h1><div class="row"><span class="who" id="who"></span><a class="hdr-link" href="admin.html" style="color:#fff">主管後台</a></div></header>
 <main>
   <section id="s-who" class="card">
     <h2>1. 選擇所屬單位與姓名</h2>
+    <label for="name-q">直接輸入姓名搜尋</label>
+    <div class="combo"><input type="text" id="name-q" placeholder="例如輸入「建林」" autocomplete="off"><div class="combo-list hidden" id="name-list"></div></div>
+    <p class="mute" style="margin:6px 0 14px">或依序選擇工地／部門與姓名：</p>
     <div class="tabs" id="area-tabs"></div>
-    <label for="unit">工地／部門</label>
-    <select id="unit"><option value="">載入中…</option></select>
+    <label for="unit-q">工地／部門（可輸入搜尋）</label>
+    <div class="combo"><input type="text" id="unit-q" placeholder="載入中…" autocomplete="off"><div class="combo-list hidden" id="unit-list"></div></div>
+    <input type="hidden" id="unit">
     <label for="person">姓名</label>
     <select id="person" disabled><option value="">請先選工地／部門</option></select>
     <p class="mute">名單依公司通訊錄，已離職或留職停薪者不會出現。找不到自己的名字請洽工務主管。</p>

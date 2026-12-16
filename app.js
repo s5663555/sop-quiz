@@ -22,11 +22,48 @@ function renderAreaTabs() {
   $('area-tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { area = b.dataset.a; renderAreaTabs(); renderUnits(); });
 }
 function renderUnits(selected = '') {
-  const list = units.filter((u) => u.area === area);
-  $('unit').innerHTML = '<option value="">請選擇</option>' + list.map((u) => `<option ${u.unit === selected ? 'selected' : ''}>${esc(u.unit)}</option>`).join('');
+  $('unit').value = selected; $('unit-q').value = selected;
+  $('unit-q').placeholder = area === '內業' ? '請選擇或輸入部門，例如「工管」' : '請選擇或輸入工地，例如「元」';
   $('person').innerHTML = '<option value="">請先選工地／部門</option>';
   $('person').disabled = true; $('who-next').disabled = true;
 }
+// 可輸入搜尋的下拉清單
+function combo(input, list, getItems, onPick) {
+  let items = [], idx = -1;
+  const draw = async () => {
+    items = await getItems(input.value.trim()); idx = -1;
+    list.innerHTML = items.length ? items.map((it, i) => `<div data-i="${i}">${esc(it.label)}</div>`).join('') : '<div class="mute">找不到符合的項目</div>';
+    list.classList.remove('hidden');
+    list.querySelectorAll('div[data-i]').forEach((d) => d.onmousedown = (e) => { e.preventDefault(); pick(Number(d.dataset.i)); });
+  };
+  const pick = (i) => { const it = items[i]; if (!it) return; list.classList.add('hidden'); input.blur(); onPick(it); };
+  input.onfocus = draw; input.oninput = draw;
+  input.onblur = () => setTimeout(() => list.classList.add('hidden'), 150);
+  input.onkeydown = (e) => {
+    const divs = list.querySelectorAll('div[data-i]');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); idx = Math.max(0, Math.min(divs.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+      divs.forEach((d, i) => d.classList.toggle('on', i === idx)); divs[idx]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') { e.preventDefault(); pick(idx >= 0 ? idx : 0); }
+  };
+}
+combo($('unit-q'), $('unit-list'),
+  async (q) => units.filter((u) => u.area === area && (!q || u.unit.includes(q))).map((u) => ({ label: u.unit, unit: u.unit })),
+  (it) => { $('unit').value = it.unit; $('unit-q').value = it.unit; $('name-q').value = ''; loadPeople(it.unit).catch((e) => $('who-err').textContent = e.message); });
+let searchSeq = 0;
+combo($('name-q'), $('name-list'),
+  async (q) => {
+    if (!q) return [];
+    const seq = ++searchSeq;
+    const rows = await rpc('quiz_search_people', { p_q: q });
+    return seq === searchSeq ? rows.map((r) => ({ label: `${r.name}（${r.unit}）`, ...r })) : [];
+  },
+  async (it) => {
+    area = it.area; renderAreaTabs(); renderUnits(it.unit);
+    await loadPeople(it.unit, it.id);
+    $('name-q').value = `${it.name}（${it.unit}）`;
+  });
+
 async function loadPeople(unit, selectedId) {
   $('person').disabled = true; $('who-next').disabled = true;
   if (!unit) return;
@@ -35,7 +72,6 @@ async function loadPeople(unit, selectedId) {
   $('person').disabled = false;
   $('who-next').disabled = !$('person').value;
 }
-$('unit').onchange = () => loadPeople($('unit').value).catch((e) => $('who-err').textContent = e.message);
 $('person').onchange = () => $('who-next').disabled = !$('person').value;
 $('who-next').onclick = () => {
   me = { id: Number($('person').value), name: $('person').selectedOptions[0].text, unit: $('unit').value, area };

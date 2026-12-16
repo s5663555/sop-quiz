@@ -545,3 +545,4 @@ grant execute on function public.admin_sync_status() to authenticated;
 -- 限管理員：admin_managers、admin_manager_invite、admin_manager_remove（不能移除管理員）、admin_hr_confirm、
 --           admin_upload_questions／admin_upload_roster（手動匯入；admin_import_* 不再直接開放給登入者）。
 -- admin_hr_unmatched 排除已結束的留停（migration hr_unmatched_only_relevant）。
+-- quiz_search_people(p_q)：依姓名關鍵字搜尋（含所屬工地，最多 20 筆），匿名可用（migration quiz_search_people）。
