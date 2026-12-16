@@ -8,6 +8,12 @@ const fmt = (t) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei'
 const resTag = (r) => r === 'correct' ? '<span class="tag ok">正確</span>' : r === 'pending' ? '<span class="tag warn">待複核</span>' : '<span class="tag bad">錯誤</span>';
 const givenText = (g) => Array.isArray(g) ? g.filter((x) => x !== '').join('、') : (g ?? '');
 let XLSX = null;
+// 手機版：把表頭文字帶到每格的 data-label，CSS 以卡片方式顯示
+const labelTable = (t) => {
+  const heads = [...t.querySelectorAll('tr:first-child th')].map((th) => th.textContent.trim());
+  t.querySelectorAll('tr').forEach((tr) => [...tr.children].forEach((td, i) => { if (td.tagName === 'TD' && heads[i]) td.dataset.label = heads[i]; }));
+};
+document.querySelectorAll('table').forEach((t) => new MutationObserver(() => labelTable(t)).observe(t, { childList: true, subtree: true }));
 let attempts = [];
 let isAdmin = false;
 
@@ -41,7 +47,9 @@ function openChpw(title) {
   $('chpw-title').textContent = title; $('chpw-err').textContent = ''; $('pw1').value = $('pw2').value = '';
   $('chpw').classList.remove('hidden'); $('login').classList.add('hidden');
 }
-$('chpw-open').onclick = () => openChpw('修改密碼');
+$('chpw-open').onclick = () => { $('acct').classList.remove('open'); openChpw('修改密碼'); };
+$('acct-btn').onclick = (e) => { e.stopPropagation(); $('acct').classList.toggle('open'); };
+document.addEventListener('click', (e) => { if (!$('acct').contains(e.target)) $('acct').classList.remove('open'); });
 $('chpw-cancel').onclick = () => $('chpw').classList.add('hidden');
 $('chpw-save').onclick = async () => {
   if ($('pw1').value.length < 8) { $('chpw-err').textContent = '密碼至少 8 碼'; return; }
@@ -62,7 +70,7 @@ async function boot() {
   $('who').textContent = data.session.user.email;
   isAdmin = (await rpc('my_role')) === 'admin';
   document.querySelectorAll('.admin-only').forEach((el) => el.classList.toggle('hidden', !isAdmin));
-  $('logout').classList.remove('hidden'); $('chpw-open').classList.remove('hidden');
+  $('logout').classList.remove('hidden'); $('chpw-open').classList.remove('hidden'); $('acct-btn').classList.remove('hidden');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadAttempts();
   refreshPendingCount();
@@ -71,6 +79,7 @@ async function boot() {
 // ---------- 分頁 ----------
 $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => {
   $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.t));
   ({ 't-bank': loadBankItems, 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-mgr': loadMgr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
 });
@@ -132,7 +141,12 @@ function renderBank() {
     rows.map((q) => {
       const ans = q.qtype === '填充' ? String(q.answer).split('｜').join('、') : `(${q.answer}) ${(q.options || [])[Number(q.answer) - 1] ?? ''}`;
       const stem = esc(q.stem) + (q.qtype !== '填充' ? '<br><span class="mute">' + (q.options || []).map((o, i) => `(${i + 1}) ${esc(o)}`).join('　') + '</span>' : '');
-      return `<tr${q.active ? '' : ' style="opacity:.5"'}><td>${q.qno}${q.active ? '' : '<br><span class="tag">停用</span>'}</td><td>${stem}</td><td><b>${esc(ans)}</b></td><td>${esc(q.accepted || '')}</td><td>${esc(q.importance || '')}</td><td>${q.must ? '✓' : ''}</td><td>${esc(q.sop_clause || '')}</td><td class="mute">${esc(q.feedback || '')}</td></tr>`;
+      const tags = `<span class="tag ${q.importance === '高' ? 'bad' : q.importance === '中' ? 'warn' : ''}">${esc(q.importance || '')}</span>${q.must ? '<span class="tag ok">必考</span>' : ''}`;
+      return `<tr${q.active ? '' : ' style="opacity:.5"'}><td><b class="m-only">第 ${q.qno} 題 </b><span class="d-only">${q.qno}</span><span class="m-only">${tags}</span>${q.active ? '' : '<span class="tag">停用</span>'}</td>
+        <td>${stem}</td>
+        <td><span class="m-only mute">答案：</span><b>${esc(ans)}</b>${q.accepted ? `<div class="m-only mute" style="font-size:13px">可接受：${esc(q.accepted)}</div>` : ''}
+          <details class="m-only"><summary>顯示 SOP 條文</summary><div class="mute" style="font-size:14px">項次 ${esc(q.sop_clause || '')}　${esc(q.feedback || '')}</div></details></td>
+        <td class="hide-m">${esc(q.accepted || '')}</td><td class="hide-m">${esc(q.importance || '')}</td><td class="hide-m">${q.must ? '✓' : ''}</td><td class="hide-m">${esc(q.sop_clause || '')}</td><td class="mute hide-m">${esc(q.feedback || '')}</td></tr>`;
     }).join('');
 }
 
