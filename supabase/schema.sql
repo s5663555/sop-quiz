@@ -544,3 +544,4 @@ grant execute on function public.admin_sync_status() to authenticated;
 -- managers.role：admin（管理員）／manager（主管）。require_admin()、is_admin()、my_role()。
 -- 限管理員：admin_managers、admin_manager_invite、admin_manager_remove（不能移除管理員）、admin_hr_confirm、
 --           admin_upload_questions／admin_upload_roster（手動匯入；admin_import_* 不再直接開放給登入者）。
+-- admin_hr_unmatched 排除已結束的留停（migration hr_unmatched_only_relevant）。
