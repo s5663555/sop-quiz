@@ -27,6 +27,20 @@ function setup() {
 function syncAll() {
   syncQuestions();
   syncRoster();
+  keepAlive_();
+}
+
+// Supabase 免費版閒置 7 天會暫停；試算表沒變動時也每天呼叫一次資料庫保持活躍
+function keepAlive_() {
+  const props = PropertiesService.getScriptProperties();
+  const last = Number(props.getProperty('last_ping') || 0);
+  if (Date.now() - last < 20 * 60 * 60 * 1000) return;
+  const res = UrlFetchApp.fetch(CONFIG.SUPABASE_URL + '/rest/v1/rpc/quiz_work_items', {
+    method: 'post', contentType: 'application/json', headers: { apikey: CONFIG.SUPABASE_KEY },
+    payload: '{}', muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() >= 300) throw new Error('keepAlive 失敗：' + res.getContentText());
+  props.setProperty('last_ping', String(Date.now()));
 }
 
 function syncQuestions() {
@@ -67,5 +81,6 @@ function pushIfChanged_(key, fn, body) {
   });
   if (res.getResponseCode() >= 300) throw new Error(fn + ' 同步失敗：' + res.getContentText());
   props.setProperty('hash_' + key, hash);
+  props.setProperty('last_ping', String(Date.now()));
   console.log(fn + ' 完成：' + res.getContentText());
 }
