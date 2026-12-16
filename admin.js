@@ -151,6 +151,46 @@ function renderBank() {
     }).join('');
 }
 
+// ---------- 下載 Excel ----------
+$('dl-open').onclick = () => {
+  const names = [...$('b-item').options].map((o) => o.value);
+  $('dl-items').innerHTML = names.map((n) => `<label style="margin:0;color:var(--ink);font-size:15px"><input type="checkbox" value="${esc(n)}" ${n === $('b-item').value ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  $('dl-all').checked = false; $('dl-msg').textContent = '';
+  $('dl-items').onchange = () => { const cb = [...$('dl-items').querySelectorAll('input')]; $('dl-all').checked = cb.every((c) => c.checked); };
+  $('dl-panel').classList.remove('hidden');
+};
+$('dl-all').onchange = () => $('dl-items').querySelectorAll('input').forEach((c) => c.checked = $('dl-all').checked);
+$('dl-cancel').onclick = () => $('dl-panel').classList.add('hidden');
+$('dl-go').onclick = async () => {
+  const picked = [...$('dl-items').querySelectorAll('input:checked')].map((c) => c.value);
+  if (!picked.length) { $('dl-msg').textContent = '請至少勾選一個工項'; return; }
+  $('dl-go').disabled = true; $('dl-msg').textContent = '產生中…';
+  try {
+    if (!XLSX) XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+    const all = await Promise.all(picked.map((n) => rpc('admin_questions', { p_work_item: n })));
+    const wb = XLSX.utils.book_new();
+    const head = ['編號', '題目', '答案', '可接受答案', '題型', '選項', '重要度', '必考', 'SOP版號', 'SOP項次', '答錯意見回饋'];
+    picked.forEach((n, i) => {
+      const rows = all[i].filter((q) => q.active).map((q) => [q.qno, q.stem,
+        q.qtype === '填充' ? String(q.answer).split('｜').join('、') : `(${q.answer}) ${(q.options || [])[Number(q.answer) - 1] ?? ''}`,
+        q.accepted || '', q.qtype, (q.options || []).map((o, k) => `(${k + 1}) ${o}`).join(' '), q.importance || '', q.must ? '是' : '',
+        q.sop_version || '', q.sop_clause || '', q.feedback || '']);
+      const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+      ws['!cols'] = [6, 60, 18, 18, 6, 24, 7, 6, 9, 12, 50].map((w) => ({ wch: w }));
+      ws['!autofilter'] = { ref: `A1:K${rows.length + 1}` };
+      XLSX.utils.book_append_sheet(wb, ws, n.slice(0, 31));
+    });
+    const d = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).replaceAll('-', '');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    link.download = picked.length === 1 ? `SOP題庫_${picked[0]}_${d}.xlsx` : `SOP題庫_${picked.length}個工項_${d}.xlsx`;
+    document.body.appendChild(link); link.click(); link.remove();
+    $('dl-msg').textContent = `已下載 ${picked.length} 個工項`;
+  } catch (e) { $('dl-msg').textContent = '下載失敗：' + e.message; }
+  finally { $('dl-go').disabled = false; }
+};
+
 // ---------- 題目答對率 ----------
 async function loadStatsItems() {
   if (!$('s-item').options.length) {

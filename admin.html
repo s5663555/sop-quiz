@@ -60,6 +60,12 @@
         <div style="flex:1;min-width:160px"><label>工項</label><select id="b-item"></select></div>
         <div style="flex:2;min-width:200px"><label>搜尋題目或答案</label><input type="text" id="b-q" placeholder="輸入關鍵字"></div>
       </div>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="dl-open">下載 Excel</button></div>
+      <div id="dl-panel" class="hidden" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#f8fafc">
+        <div class="row" style="justify-content:space-between"><b>選擇要下載的工項</b><label style="margin:0;color:var(--ink)"><input type="checkbox" id="dl-all"> 全選</label></div>
+        <div id="dl-items" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;margin:10px 0"></div>
+        <div class="row"><button id="dl-go">下載</button><button class="ghost" id="dl-cancel">取消</button><span class="mute" id="dl-msg"></span></div>
+      </div>
       <p class="mute" id="b-summary">題庫內容來自「SOP題庫_填充題版」，要修改請直接改試算表，30 分鐘內會自動同步。</p>
       <div class="scroll"><table id="b-table" class="nolabel"></table></div>
     </div>
