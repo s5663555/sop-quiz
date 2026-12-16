@@ -456,7 +456,7 @@ begin
     and not exists (select 1 from public.attempts a where a.staff_id = s.id);
   select count(*) into v_staff from _s;
 
-  delete from public.hr_events;
+  delete from public.hr_events where true;  -- Supabase API 角色不允許無 WHERE 的 DELETE
   insert into public.hr_events(notified_at, kind, effective_date, end_date, dept, name)
     select (public.parse_tw_date(x ->> 0))::timestamptz, trim(x ->> 1), public.parse_tw_date(x ->> 3),
            public.parse_tw_date(x ->> 4), nullif(trim(x ->> 5), ''), trim(x ->> 6)
