@@ -9,6 +9,7 @@ const resTag = (r) => r === 'correct' ? '<span class="tag ok">正確</span>' : r
 const givenText = (g) => Array.isArray(g) ? g.filter((x) => x !== '').join('、') : (g ?? '');
 let XLSX = null;
 let attempts = [];
+let isAdmin = false;
 
 async function rpc(fn, args) {
   const { data, error } = await sb.rpc(fn, args);
@@ -59,6 +60,8 @@ async function boot() {
   if (!data.session) return;
   if (!(await rpc('is_manager'))) { $('login-err').textContent = '這個帳號不在主管名單內。'; await sb.auth.signOut(); return; }
   $('who').textContent = data.session.user.email;
+  isAdmin = (await rpc('my_role')) === 'admin';
+  document.querySelectorAll('.admin-only').forEach((el) => el.classList.toggle('hidden', !isAdmin));
   $('logout').classList.remove('hidden'); $('chpw-open').classList.remove('hidden');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadAttempts();
@@ -172,10 +175,9 @@ async function loadPending() {
 // ---------- 主管帳號 ----------
 async function loadMgr() {
   const rows = await rpc('admin_managers');
-  const me = $('who').textContent;
-  $('m-table').innerHTML = '<tr><th>Email</th><th>狀態</th><th>邀請期限</th><th>邀請人</th><th></th></tr>' +
-    rows.map((r) => `<tr><td>${esc(r.email)}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td>
-      <td style="white-space:nowrap">${r.status === '邀請已過期' ? `<button class="small" data-re="${esc(r.email)}">重新邀請</button> ` : ''}${r.email.toLowerCase() === me.toLowerCase() ? '' : `<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`}</td></tr>`).join('');
+  $('m-table').innerHTML = '<tr><th>Email</th><th>身分</th><th>狀態</th><th>邀請期限</th><th>邀請人</th><th></th></tr>' +
+    rows.map((r) => `<tr><td>${esc(r.email)}</td><td>${r.role === 'admin' ? '管理員' : '主管'}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td>
+      <td style="white-space:nowrap">${r.status === '邀請已過期' ? `<button class="small" data-re="${esc(r.email)}">重新邀請</button> ` : ''}${r.role === 'admin' ? '' : `<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`}</td></tr>`).join('');
   $('m-table').querySelectorAll('button[data-rm]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_remove', { p_email: b.dataset.rm }); loadMgr(); });
   $('m-table').querySelectorAll('button[data-re]').forEach((b) => b.onclick = async () => { b.disabled = true; await rpc('admin_manager_invite', { p_email: b.dataset.re }); loadMgr(); });
 }
@@ -189,7 +191,7 @@ $('m-add').onclick = async () => {
 async function loadHr() {
   const rows = await rpc('admin_hr_unmatched');
   $('h-table').innerHTML = rows.length ? '<tr><th>類別</th><th>生效日</th><th>結束日</th><th>HR 記錄部門</th><th>姓名</th><th>通訊錄部門</th><th></th></tr>' +
-    rows.map((r, i) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td><td><button class="small" data-i="${i}">是同一人</button></td></tr>`).join('')
+    rows.map((r, i) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td><td>${isAdmin ? `<button class="small" data-i="${i}">是同一人</button>` : ''}</td></tr>`).join('')
     : '<tr><td class="mute">沒有需要確認的人員。</td></tr>';
   $('h-table').querySelectorAll('button').forEach((b) => b.onclick = async () => {
     const r = rows[Number(b.dataset.i)];
@@ -233,7 +235,7 @@ $('file-q').onchange = async (e) => {
       .filter((n) => (XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })[0] || []).includes('題目'))
       .map((n) => ({ name: n.trim(), rows: rowsOf(wb.Sheets[n]).filter((r) => r[0] && r[5]) }));
     if (!sheets.length) throw new Error('這個檔案看起來不是題庫（找不到「題目」欄）。');
-    const r = await rpc('admin_import_questions', { p_sheets: sheets });
+    const r = await rpc('admin_upload_questions', { p_sheets: sheets });
     impMsg(`<span class="ok">題庫已匯入：${r.work_items} 個工項、${r.questions} 題。</span>`);
   } catch (err) { impMsg(`<span class="bad">匯入失敗：${esc(err.message)}</span>`); }
   e.target.value = '';
@@ -247,7 +249,7 @@ $('file-s').onchange = async (e) => {
     const staff = rowsOf(wb.Sheets['通訊錄快取']).filter((r) => r[0]).map((r) => [r[0], r[1], r[2], '', r[4] || '']);
     const hr = XLSX.utils.sheet_to_json(wb.Sheets['HR異動記錄'], { header: 1, raw: true, defval: '' }).slice(1).filter((r) => r[6])
       .map((r) => r.map((v, i) => ([0, 3, 4].includes(i) && typeof v === 'number' ? serialToDate(v) : String(v))));
-    const r = await rpc('admin_import_roster', { p_staff: staff, p_hr: hr });
+    const r = await rpc('admin_upload_roster', { p_staff: staff, p_hr: hr });
     impMsg(`<span class="ok">名單已匯入：通訊錄 ${r.staff} 人、HR 異動 ${r.hr_events} 筆；目前可作答 ${r.active_people} 人。</span>`);
   } catch (err) { impMsg(`<span class="bad">匯入失敗：${esc(err.message)}</span>`); }
   e.target.value = '';
