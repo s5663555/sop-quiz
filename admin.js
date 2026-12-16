@@ -45,7 +45,7 @@ async function boot() {
 $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => {
   $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.t));
-  ({ 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr }[b.dataset.t] || (() => {}))();
+  ({ 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
 });
 
 // ---------- 成績紀錄 ----------
@@ -127,6 +127,17 @@ async function loadHr() {
   $('h-table').innerHTML = rows.length ? '<tr><th>類別</th><th>生效日</th><th>結束日</th><th>HR 記錄部門</th><th>姓名</th><th>通訊錄部門</th></tr>' +
     rows.map((r) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td></tr>`).join('')
     : '<tr><td class="mute">沒有需要確認的人員。</td></tr>';
+}
+
+// ---------- 同步狀態 ----------
+async function loadSync() {
+  const rows = await rpc('admin_sync_status');
+  $('sync-status').innerHTML = rows.length ? rows.map((r) => {
+    const x = r.result || {};
+    const detail = r.kind === '題庫' ? `${x.work_items} 個工項、${x.questions} 題` : `通訊錄 ${x.staff} 人、HR 異動 ${x.hr_events} 筆、可作答 ${x.active_people} 人`;
+    return `<div><b>${esc(r.kind)}</b>：最後同步 ${fmt(r.at)}（${detail}）</div>`;
+  }).join('') + '<div style="margin-top:6px">試算表沒有變動時不會重新同步，所以時間不一定是最近 30 分鐘內。</div>'
+    : '<span class="warn">尚未收到任何同步，請確認 Apps Script 已執行 setup。</span>';
 }
 
 // ---------- 匯入 ----------

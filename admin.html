@@ -24,7 +24,7 @@
       <button data-t="t-attempts" class="on">成績紀錄</button>
       <button data-t="t-stats">題目答對率</button>
       <button data-t="t-pending">待複核 <span id="pending-n"></span></button>
-      <button data-t="t-import">匯入題庫／名單</button>
+      <button data-t="t-import">資料同步</button>
       <button data-t="t-hr">名單待確認</button>
     </div>
 
@@ -53,6 +53,11 @@
     </div>
 
     <div id="t-import" class="card tab hidden">
+      <h2>自動同步狀態</h2>
+      <p class="mute">「SOP題庫_填充題版」與「新人報到追蹤系統」由 Google Apps Script 每 30 分鐘檢查一次，有變動才同步。</p>
+      <div id="sync-status" class="mute">載入中…</div>
+      <h2 style="margin-top:20px">手動匯入（備用）</h2>
+      <p class="mute">自動同步故障時才需要用。</p>
       <h2>匯入題庫</h2>
       <p class="mute">在 Google 試算表「SOP題庫_填充題版」選「檔案 → 下載 → Microsoft Excel (.xlsx)」，再選擇該檔案上傳。有題目的分頁會開放測驗；空白分頁不開放。試算表刪掉的題目會停用，但保留歷史作答。</p>
       <input type="file" id="file-q" accept=".xlsx">
