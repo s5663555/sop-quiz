@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晨禎 SOP 測驗｜主管後台</title>
+<link rel="stylesheet" href="style.css">
+<style>main{max-width:1100px}</style>
+</head>
+<body>
+<header><h1>SOP 測驗主管後台</h1><div class="row"><span class="who" id="who"></span><button class="small ghost hidden" id="logout">登出</button></div></header>
+<main>
+  <section id="login" class="card" style="max-width:420px">
+    <h2>主管登入</h2>
+    <label for="email">Email</label><input type="email" id="email" autocomplete="username">
+    <label for="pw">密碼</label><input type="password" id="pw" autocomplete="current-password">
+    <div class="row" style="margin-top:12px"><button id="btn-login">登入</button><button class="ghost" id="btn-signup">第一次使用：設定密碼</button></div>
+    <p class="mute">只有列在主管名單內的 Email 能看到資料。第一次使用請輸入 Email 和自訂密碼（至少 8 碼）後按「設定密碼」，再按「登入」。</p>
+    <div class="err" id="login-err"></div>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="tabs" id="tabs">
+      <button data-t="t-attempts" class="on">成績紀錄</button>
+      <button data-t="t-stats">題目答對率</button>
+      <button data-t="t-pending">待複核 <span id="pending-n"></span></button>
+      <button data-t="t-import">匯入題庫／名單</button>
+      <button data-t="t-hr">名單待確認</button>
+    </div>
+
+    <div id="t-attempts" class="card tab">
+      <div class="row">
+        <div><label>起日</label><input type="date" id="f-from"></div>
+        <div><label>迄日</label><input type="date" id="f-to"></div>
+        <div style="flex:1;min-width:140px"><label>工項</label><select id="f-item"><option value="">全部</option></select></div>
+        <div style="flex:1;min-width:140px"><label>工地／部門</label><select id="f-unit"><option value="">全部</option></select></div>
+        <div style="align-self:flex-end" class="row"><button id="f-go">查詢</button><button class="ghost" id="f-csv">下載 CSV</button></div>
+      </div>
+      <p class="mute" id="a-summary"></p>
+      <div class="scroll"><table id="a-table"></table></div>
+      <div id="a-detail"></div>
+    </div>
+
+    <div id="t-stats" class="card tab hidden">
+      <div class="row"><div style="flex:1"><label>工項</label><select id="s-item"></select></div></div>
+      <p class="mute">依答對率由低到高排列，答對率低的題目代表同仁普遍不熟，或題目本身需要調整。</p>
+      <div class="scroll"><table id="s-table"></table></div>
+    </div>
+
+    <div id="t-pending" class="card tab hidden">
+      <p class="mute">系統判斷「與標準答案相近但不完全相同」的作答。判對後該次成績會自動重算。</p>
+      <div class="scroll"><table id="p-table"></table></div>
+    </div>
+
+    <div id="t-import" class="card tab hidden">
+      <h2>匯入題庫</h2>
+      <p class="mute">在 Google 試算表「SOP題庫_填充題版」選「檔案 → 下載 → Microsoft Excel (.xlsx)」，再選擇該檔案上傳。有題目的分頁會開放測驗；空白分頁不開放。試算表刪掉的題目會停用，但保留歷史作答。</p>
+      <input type="file" id="file-q" accept=".xlsx">
+      <h2 style="margin-top:20px">匯入人員名單</h2>
+      <p class="mute">在「新人報到追蹤系統」試算表同樣下載成 .xlsx 上傳，系統讀取「通訊錄快取」與「HR異動記錄」兩個分頁。離職生效後、留停期間的人員不會出現在作答名單，歷史成績保留。</p>
+      <input type="file" id="file-s" accept=".xlsx">
+      <div id="imp-msg" style="margin-top:12px"></div>
+    </div>
+
+    <div id="t-hr" class="card tab hidden">
+      <p class="mute">HR 異動記錄中有此姓名、但部門和通訊錄對不上的人，系統不會自動停用，請人工確認。</p>
+      <div class="scroll"><table id="h-table"></table></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

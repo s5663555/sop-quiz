@@ -1,0 +1,145 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BLANK = /[（(][\s　]*[)）]/;
+const show = (id) => ['s-who', 's-item', 's-exam', 's-result'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+
+let units = [], area = '外業', me = null, current = null, questions = [];
+
+async function rpc(fn, args) {
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ---------- 1. 單位與姓名 ----------
+function renderAreaTabs() {
+  const areas = [...new Set(units.map((u) => u.area))];
+  $('area-tabs').innerHTML = areas.map((a) => `<button data-a="${esc(a)}" class="${a === area ? 'on' : ''}">${esc(a === '外業' ? '外業（工地）' : a === '內業' ? '內業（部門）' : a || '其他')}</button>`).join('');
+  $('area-tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { area = b.dataset.a; renderAreaTabs(); renderUnits(); });
+}
+function renderUnits(selected = '') {
+  const list = units.filter((u) => u.area === area);
+  $('unit').innerHTML = '<option value="">請選擇</option>' + list.map((u) => `<option ${u.unit === selected ? 'selected' : ''}>${esc(u.unit)}</option>`).join('');
+  $('person').innerHTML = '<option value="">請先選工地／部門</option>';
+  $('person').disabled = true; $('who-next').disabled = true;
+}
+async function loadPeople(unit, selectedId) {
+  $('person').disabled = true; $('who-next').disabled = true;
+  if (!unit) return;
+  const people = await rpc('quiz_people', { p_unit: unit });
+  $('person').innerHTML = '<option value="">請選擇</option>' + people.map((p) => `<option value="${p.id}" ${String(p.id) === String(selectedId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('person').disabled = false;
+  $('who-next').disabled = !$('person').value;
+}
+$('unit').onchange = () => loadPeople($('unit').value).catch((e) => $('who-err').textContent = e.message);
+$('person').onchange = () => $('who-next').disabled = !$('person').value;
+$('who-next').onclick = () => {
+  me = { id: Number($('person').value), name: $('person').selectedOptions[0].text, unit: $('unit').value, area };
+  localStorage.setItem('sopquiz.me', JSON.stringify(me));
+  startItems();
+};
+$('back-who').onclick = () => { $('who').textContent = ''; show('s-who'); };
+
+// ---------- 2. 工項 ----------
+async function startItems() {
+  $('who').textContent = `${me.unit}｜${me.name}`;
+  show('s-item');
+  $('items').innerHTML = '<span class="mute">載入中…</span>';
+  const items = await rpc('quiz_work_items');
+  $('items').innerHTML = items.map((w) => `<button class="item" data-n="${esc(w.name)}"><b>${esc(w.name)}</b><span>${w.questions} 題｜SOP ${esc(w.sop_version || '')}</span></button>`).join('');
+  $('items').querySelectorAll('.item').forEach((b) => b.onclick = () => startExam(b.dataset.n).catch((e) => alertErr(e)));
+}
+const alertErr = (e) => { $('exam-err').textContent = e.message; };
+
+// ---------- 3. 作答 ----------
+async function startExam(name) {
+  current = name;
+  questions = await rpc('quiz_questions', { p_work_item: name });
+  $('exam-title').textContent = `${name}（共 ${questions.length} 題）`;
+  $('questions').innerHTML = questions.map((q, i) => {
+    let body;
+    if (q.qtype === '填充') {
+      const parts = q.stem.split(new RegExp(BLANK, 'g'));
+      body = parts.length > 1
+        ? parts.map((p, k) => esc(p) + (k < parts.length - 1 ? `<input type="text" data-q="${q.id}" data-k="${k}" autocomplete="off" aria-label="第 ${i + 1} 題第 ${k + 1} 格">` : '')).join('')
+        : esc(q.stem) + `<br><input type="text" data-q="${q.id}" data-k="0" autocomplete="off">`;
+    } else {
+      body = esc(q.stem) + (q.options || []).map((o, k) => `<label class="opt"><input type="radio" name="q${q.id}" value="${k + 1}" data-q="${q.id}" data-k="0"> (${k + 1}) ${esc(o)}</label>`).join('');
+    }
+    return `<div class="q" id="q-${q.id}"><span class="qno">${i + 1}.</span><span class="stem">${body}</span></div>`;
+  }).join('');
+  $('questions').oninput = updateProgress; $('questions').onchange = updateProgress;
+  $('submit').dataset.confirm = '';
+  $('exam-err').textContent = '';
+  updateProgress();
+  show('s-exam'); window.scrollTo(0, 0);
+}
+function collect() {
+  const ans = {};
+  for (const q of questions) ans[q.id] = Array(q.blanks).fill('');
+  document.querySelectorAll('#questions input[type=text]').forEach((el) => { ans[el.dataset.q][el.dataset.k] = el.value.trim(); });
+  document.querySelectorAll('#questions input[type=radio]:checked').forEach((el) => { ans[el.dataset.q][0] = el.value; });
+  return ans;
+}
+function unanswered(ans) { return questions.filter((q) => ans[q.id].some((v) => !v)).length; }
+function updateProgress() {
+  const n = unanswered(collect());
+  $('progress').textContent = `已作答 ${questions.length - n} / ${questions.length}`;
+  $('submit').dataset.confirm = '';
+  $('submit').textContent = '交卷';
+}
+$('exam-cancel').onclick = () => startItems();
+$('submit').onclick = async () => {
+  const ans = collect();
+  const n = unanswered(ans);
+  if (n && !$('submit').dataset.confirm) {
+    $('submit').dataset.confirm = '1';
+    $('submit').textContent = `還有 ${n} 題未完成，仍要交卷`;
+    return;
+  }
+  $('submit').disabled = true; $('submit').textContent = '判分中…';
+  try {
+    const res = await rpc('quiz_submit', { p_staff_id: me.id, p_unit: me.unit, p_work_item: current, p_answers: ans });
+    renderResult(res, ans);
+  } catch (e) { alertErr(e); }
+  finally { $('submit').disabled = false; $('submit').textContent = '交卷'; }
+};
+
+// ---------- 4. 成績 ----------
+function renderResult(res, ans) {
+  $('res-title').textContent = `${current}｜${res.name}`;
+  $('res-score').innerHTML = `${res.score}<span style="font-size:18px"> 分</span>`;
+  $('res-summary').innerHTML = `答對 <b class="ok">${res.correct}</b> 題，答錯 <b class="bad">${res.total - res.correct - res.pending}</b> 題` +
+    (res.pending ? `，<b class="warn">${res.pending}</b> 題與標準答案相近，待主管複核（複核判對後會加分）` : '') + `，共 ${res.total} 題。`;
+  const byId = Object.fromEntries(questions.map((q, i) => [q.id, { ...q, i }]));
+  $('res-list').innerHTML = res.items.map((it) => {
+    const q = byId[it.id];
+    const given = (ans[it.id] || []).filter((v) => v !== '');
+    const tag = it.result === 'correct' ? '<span class="tag ok">正確</span>' : it.result === 'pending' ? '<span class="tag warn">待複核</span>' : '<span class="tag bad">錯誤</span>';
+    let correctText = it.answer;
+    if (it.qtype !== '填充') correctText = `(${it.answer}) ${(it.options || [])[Number(it.answer) - 1] ?? ''}`;
+    else correctText = String(it.answer).split('｜').join('、');
+    return `<div class="q" data-r="${it.result}"><span class="qno">${q.i + 1}.</span>${esc(q.stem)}${tag}
+      <div class="ans">你的答案：${given.length ? esc(given.join('、')) : '<span class="mute">（未作答）</span>'}<br>
+      正確答案：<b>${esc(correctText)}</b>${it.result !== 'correct' && it.feedback ? `<br><span class="mute">${esc(it.feedback)}</span>` : ''}</div></div>`;
+  }).join('');
+  $('only-wrong').checked = false;
+  show('s-result'); window.scrollTo(0, 0);
+}
+$('only-wrong').onchange = () => document.querySelectorAll('#res-list .q').forEach((d) => d.classList.toggle('hidden', $('only-wrong').checked && d.dataset.r === 'correct'));
+$('again').onclick = () => startItems();
+
+// ---------- 啟動 ----------
+(async () => {
+  try {
+    units = await rpc('quiz_units');
+    const saved = JSON.parse(localStorage.getItem('sopquiz.me') || 'null');
+    if (saved && units.some((u) => u.unit === saved.unit && u.area === saved.area)) {
+      area = saved.area; renderAreaTabs(); renderUnits(saved.unit); await loadPeople(saved.unit, saved.id);
+    } else { renderAreaTabs(); renderUnits(); }
+  } catch (e) { $('who-err').textContent = '無法連線到測驗系統：' + e.message; }
+})();

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晨禎 SOP 線上測驗</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>晨禎 SOP 線上測驗</h1><div class="who" id="who"></div></header>
+<main>
+  <section id="s-who" class="card">
+    <h2>1. 選擇所屬單位與姓名</h2>
+    <div class="tabs" id="area-tabs"></div>
+    <label for="unit">工地／部門</label>
+    <select id="unit"><option value="">載入中…</option></select>
+    <label for="person">姓名</label>
+    <select id="person" disabled><option value="">請先選工地／部門</option></select>
+    <p class="mute">名單依公司通訊錄，已離職或留職停薪者不會出現。找不到自己的名字請洽工務主管。</p>
+    <div class="row"><button id="who-next" disabled>下一步</button></div>
+    <div class="err" id="who-err"></div>
+  </section>
+
+  <section id="s-item" class="card hidden">
+    <h2>2. 選擇要測驗的工項</h2>
+    <div class="items" id="items"></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="back-who">重新選擇姓名</button></div>
+  </section>
+
+  <section id="s-exam" class="hidden">
+    <div class="card">
+      <h2 id="exam-title"></h2>
+      <p class="mute">填充題請在底線處填入答案，有單位的題目只要填數字即可。全部作答完成後按「交卷」。</p>
+      <div id="questions"></div>
+    </div>
+    <div class="bar"><span id="progress" class="mute"></span>
+      <div class="row"><button class="ghost" id="exam-cancel">放棄</button><button id="submit">交卷</button></div></div>
+    <div class="err" id="exam-err"></div>
+  </section>
+
+  <section id="s-result" class="hidden">
+    <div class="card">
+      <h2 id="res-title"></h2>
+      <div class="score" id="res-score"></div>
+      <div id="res-summary"></div>
+      <div class="row" style="margin-top:12px">
+        <label style="margin:0"><input type="checkbox" id="only-wrong"> 只看答錯與待複核</label>
+      </div>
+    </div>
+    <div class="card" id="res-list"></div>
+    <div class="row" style="margin-bottom:24px"><button id="again">測驗其他工項</button></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
