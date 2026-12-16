@@ -22,12 +22,29 @@ $('btn-login').onclick = async () => {
   const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
   if (error) $('login-err').textContent = error.message.includes('Invalid') ? 'Email 或密碼錯誤' : error.message; else boot();
 };
-$('btn-signup').onclick = async () => {
-  $('login-err').textContent = '';
-  if ($('pw').value.length < 8) { $('login-err').textContent = '密碼至少 8 碼'; return; }
-  const { error } = await sb.auth.signUp({ email: $('email').value.trim(), password: $('pw').value });
-  $('login-err').textContent = error ? error.message : '已設定密碼，請按「登入」。';
+$('btn-forgot').onclick = async () => {
+  const email = $('email').value.trim();
+  if (!email) { $('login-err').textContent = '請先輸入 Email'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('login-err').textContent = error ? error.message : '已寄出重設密碼信，請到信箱點連結後設定新密碼。';
 };
+// 修改密碼（登入中）或從重設信連結回來
+function openChpw(title) {
+  $('chpw-title').textContent = title; $('chpw-err').textContent = ''; $('pw1').value = $('pw2').value = '';
+  $('chpw').classList.remove('hidden'); $('login').classList.add('hidden');
+}
+$('chpw-open').onclick = () => openChpw('修改密碼');
+$('chpw-cancel').onclick = () => $('chpw').classList.add('hidden');
+$('chpw-save').onclick = async () => {
+  if ($('pw1').value.length < 8) { $('chpw-err').textContent = '密碼至少 8 碼'; return; }
+  if ($('pw1').value !== $('pw2').value) { $('chpw-err').textContent = '兩次輸入的密碼不同'; return; }
+  const { error } = await sb.auth.updateUser({ password: $('pw1').value });
+  if (error) { $('chpw-err').textContent = error.message; return; }
+  $('chpw').classList.add('hidden');
+  history.replaceState(null, '', location.pathname);
+  boot();
+};
+sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') openChpw('設定新密碼'); });
 $('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
 async function boot() {
@@ -35,7 +52,7 @@ async function boot() {
   if (!data.session) return;
   if (!(await rpc('is_manager'))) { $('login-err').textContent = '這個帳號不在主管名單內。'; await sb.auth.signOut(); return; }
   $('who').textContent = data.session.user.email;
-  $('logout').classList.remove('hidden');
+  $('logout').classList.remove('hidden'); $('chpw-open').classList.remove('hidden');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadAttempts();
   refreshPendingCount();
@@ -45,7 +62,7 @@ async function boot() {
 $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => {
   $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.t));
-  ({ 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
+  ({ 't-bank': loadBankItems, 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
 });
 
 // ---------- 成績紀錄 ----------
@@ -84,6 +101,30 @@ $('f-csv').onclick = () => {
   link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   link.download = `SOP測驗成績_${new Date().toISOString().slice(0, 10)}.csv`; link.click();
 };
+
+// ---------- 題庫 ----------
+let bank = [];
+async function loadBankItems() {
+  if (!$('b-item').options.length) {
+    const items = await rpc('quiz_work_items');
+    $('b-item').innerHTML = items.map((w) => `<option>${esc(w.name)}</option>`).join('');
+    $('b-item').onchange = loadBank; $('b-q').oninput = renderBank;
+  }
+  loadBank();
+}
+async function loadBank() { bank = await rpc('admin_questions', { p_work_item: $('b-item').value }); renderBank(); }
+function renderBank() {
+  const k = $('b-q').value.trim();
+  const rows = bank.filter((q) => !k || [q.stem, q.answer, q.accepted, q.feedback].some((v) => String(v ?? '').includes(k)));
+  const active = bank.filter((q) => q.active).length;
+  $('b-summary').textContent = `${$('b-item').value}：使用中 ${active} 題${bank.length > active ? `，已停用 ${bank.length - active} 題` : ''}，SOP ${[...new Set(bank.map((q) => q.sop_version).filter(Boolean))].join('、')}。要修改請直接改「SOP題庫_填充題版」，30 分鐘內自動同步。`;
+  $('b-table').innerHTML = '<tr><th>編號</th><th>題目</th><th>答案</th><th>可接受答案</th><th>重要度</th><th>必考</th><th>SOP 項次</th><th>答錯回饋</th></tr>' +
+    rows.map((q) => {
+      const ans = q.qtype === '填充' ? String(q.answer).split('｜').join('、') : `(${q.answer}) ${(q.options || [])[Number(q.answer) - 1] ?? ''}`;
+      const stem = esc(q.stem) + (q.qtype !== '填充' ? '<br><span class="mute">' + (q.options || []).map((o, i) => `(${i + 1}) ${esc(o)}`).join('　') + '</span>' : '');
+      return `<tr${q.active ? '' : ' style="opacity:.5"'}><td>${q.qno}${q.active ? '' : '<br><span class="tag">停用</span>'}</td><td>${stem}</td><td><b>${esc(ans)}</b></td><td>${esc(q.accepted || '')}</td><td>${esc(q.importance || '')}</td><td>${q.must ? '✓' : ''}</td><td>${esc(q.sop_clause || '')}</td><td class="mute">${esc(q.feedback || '')}</td></tr>`;
+    }).join('');
+}
 
 // ---------- 題目答對率 ----------
 async function loadStatsItems() {

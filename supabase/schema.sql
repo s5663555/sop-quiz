@@ -531,3 +531,7 @@ grant execute on function public.admin_sync_status() to authenticated;
 
 -- ---------- 名單人工確認（HR 部門與通訊錄不同但為同一人） ----------
 -- 見 migration hr_overrides：hr_overrides 表、staff_inactive 與 admin_hr_unmatched 納入確認、admin_hr_confirm RPC。
+
+-- ---------- 主管帳號限制與題庫檢視（migration lock_signup_and_question_view） ----------
+-- 移除 auto_confirm_manager；新增 only_manager_signup 觸發器：auth.users 新增時 Email 不在 managers 即拒絕。
+-- admin_questions(p_work_item)：主管檢視該工項全部題目、答案、可接受答案、回饋（含停用題）。
