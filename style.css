@@ -42,3 +42,5 @@ th{background:#f1f5f9;position:sticky;top:0}
 tr.click{cursor:pointer}tr.click:hover{background:#f8fafc}
 .scroll{overflow:auto;max-height:65vh}
 .hidden{display:none!important}
+.hdr-link{color:#fff;font-size:13px;border:1px solid rgba(255,255,255,.6);border-radius:6px;padding:3px 8px;text-decoration:none;white-space:nowrap}
+.hdr-link:hover{background:rgba(255,255,255,.15)}
