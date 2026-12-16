@@ -111,6 +111,7 @@ async function startExam(name) {
   $('questions').oninput = updateProgress; $('questions').onchange = updateProgress;
   $('submit').dataset.confirm = '';
   $('exam-err').textContent = '';
+  $('missing').classList.add('hidden');
   updateProgress();
   show('s-exam'); window.scrollTo(0, 0);
 }
@@ -122,9 +123,28 @@ function collect() {
   return ans;
 }
 function unanswered(ans) { return questions.filter((q) => ans[q.id].some((v) => !v)).length; }
+function showMissingQuiet(ans) {
+  questions.forEach((q) => $('q-' + q.id).classList.toggle('miss', ans[q.id].some((v) => !v)));
+}
+function showMissing(ans) {
+  const miss = questions.map((q, i) => ({ q, i })).filter(({ q }) => ans[q.id].some((v) => !v));
+  document.querySelectorAll('#questions .q').forEach((d) => d.classList.remove('miss'));
+  miss.forEach(({ q }) => $('q-' + q.id).classList.add('miss'));
+  $('missing').innerHTML = `<b class="warn">還有 ${miss.length} 題沒有填完</b>（點題號跳過去）：<br>` +
+    miss.map(({ q, i }) => `<a data-q="${q.id}">第 ${i + 1} 題</a>`).join('') +
+    '<p class="mute" style="margin:8px 0 0">確定要交卷請再按一次「仍要交卷」，沒填的題目以答錯計算。</p>';
+  $('missing').classList.remove('hidden');
+  $('missing').querySelectorAll('a').forEach((a) => a.onclick = () => {
+    const el = $('q-' + a.dataset.q);
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.querySelector('input')?.focus({ preventScroll: true });
+  });
+  $('missing').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function updateProgress() {
   const n = unanswered(collect());
   $('progress').textContent = `已作答 ${questions.length - n} / ${questions.length}`;
+  if (!$('missing').classList.contains('hidden')) showMissingQuiet(collect());
   $('submit').dataset.confirm = '';
   $('submit').textContent = '交卷';
 }
@@ -133,10 +153,12 @@ $('submit').onclick = async () => {
   const ans = collect();
   const n = unanswered(ans);
   if (n && !$('submit').dataset.confirm) {
+    showMissing(ans);
     $('submit').dataset.confirm = '1';
-    $('submit').textContent = `還有 ${n} 題未完成，仍要交卷`;
+    $('submit').textContent = `仍要交卷（${n} 題未完成）`;
     return;
   }
+  $('missing').classList.add('hidden');
   $('submit').disabled = true; $('submit').textContent = '判分中…';
   try {
     const res = await rpc('quiz_submit', { p_staff_id: me.id, p_unit: me.unit, p_work_item: current, p_answers: ans });

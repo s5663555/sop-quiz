@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>晨禎 SOP 線上測驗</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header><h1>晨禎 SOP 線上測驗</h1><div class="row"><span class="who" id="who"></span><a class="hdr-link" href="admin.html" style="color:#fff">主管後台</a></div></header>
@@ -37,8 +37,9 @@
       <p class="mute">填充題請在底線處填入答案，有單位的題目只要填數字即可。全部作答完成後按「交卷」。</p>
       <div id="questions"></div>
     </div>
-    <div class="bar"><span id="progress" class="mute"></span>
-      <div class="row"><button class="ghost" id="exam-cancel">放棄</button><button id="submit">交卷</button></div></div>
+    <div class="card hidden" id="missing" style="border-color:#f5c26b;background:#fffaf0"></div>
+    <div class="bar"><span id="progress" class="mute" style="white-space:nowrap"></span>
+      <div class="row" style="flex-wrap:nowrap"><button class="ghost" id="exam-cancel">放棄</button><button id="submit">交卷</button></div></div>
     <div class="err" id="exam-err"></div>
   </section>
 
