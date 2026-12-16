@@ -118,9 +118,11 @@ function renderResult(res, ans) {
   const byId = Object.fromEntries(questions.map((q, i) => [q.id, { ...q, i }]));
   $('res-list').innerHTML = res.items.map((it) => {
     const q = byId[it.id];
-    const given = (ans[it.id] || []).filter((v) => v !== '');
+    const raw = ans[it.id] || [];
+    const given = raw.some((v) => v !== '') ? raw.map((v) => v === '' ? '＿' : v) : [];
     const tag = it.result === 'correct' ? '<span class="tag ok">正確</span>' : it.result === 'pending' ? '<span class="tag warn">待複核</span>' : '<span class="tag bad">錯誤</span>';
     let correctText = it.answer;
+    if (it.qtype !== '填充' && given.length) given[0] = `(${given[0]}) ${(it.options || [])[Number(given[0]) - 1] ?? ''}`;
     if (it.qtype !== '填充') correctText = `(${it.answer}) ${(it.options || [])[Number(it.answer) - 1] ?? ''}`;
     else correctText = String(it.answer).split('｜').join('、');
     return `<div class="q" data-r="${it.result}"><span class="qno">${q.i + 1}.</span>${esc(q.stem)}${tag}
