@@ -469,3 +469,62 @@ begin
 end $$;
 
 grant execute on function public.admin_import_questions(jsonb), public.admin_import_roster(jsonb, jsonb) to authenticated;
+
+-- ---------- 試算表自動同步（Apps Script 呼叫，以同步金鑰驗證） ----------
+-- 金鑰的 SHA-256 存在 sync_config（不放 repo）：insert into sync_config values (1, '<sha256 hex>');
+create extension if not exists pgcrypto with schema extensions;
+create table if not exists public.sync_config (id int primary key default 1 check (id = 1), secret_sha256 text not null);
+create table if not exists public.sync_log (id bigserial primary key, at timestamptz not null default now(), kind text not null, result jsonb, error text);
+alter table public.sync_config enable row level security;
+alter table public.sync_log enable row level security;
+
+create or replace function public.require_manager() returns void
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if current_setting('app.sync_ok', true) = '1' then return; end if;
+  if not public.is_manager() then raise exception '沒有主管權限'; end if;
+end $$;
+
+create or replace function public.sync_check(p_secret text) returns void
+language plpgsql volatile security definer set search_path = public, extensions as $$
+begin
+  if p_secret is null or encode(extensions.digest(p_secret, 'sha256'), 'hex')
+     is distinct from (select secret_sha256 from public.sync_config where id = 1) then
+    raise exception '同步金鑰錯誤';
+  end if;
+  perform set_config('app.sync_ok', '1', true);
+end $$;
+
+create or replace function public.sync_questions(p_secret text, p_sheets jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare r jsonb;
+begin
+  perform public.sync_check(p_secret);
+  r := public.admin_import_questions(p_sheets);
+  insert into public.sync_log(kind, result) values ('題庫', r);
+  delete from public.sync_log where at < now() - interval '60 days';
+  return r;
+end $$;
+
+create or replace function public.sync_roster(p_secret text, p_staff jsonb, p_hr jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare r jsonb;
+begin
+  perform public.sync_check(p_secret);
+  r := public.admin_import_roster(p_staff, p_hr);
+  insert into public.sync_log(kind, result) values ('名單', r);
+  return r;
+end $$;
+
+create or replace function public.admin_sync_status()
+returns table(kind text, at timestamptz, result jsonb)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.require_manager();
+  return query select distinct on (l.kind) l.kind, l.at, l.result from public.sync_log l order by l.kind, l.at desc;
+end $$;
+
+revoke all on function public.sync_check(text), public.sync_questions(text, jsonb), public.sync_roster(text, jsonb, jsonb),
+  public.admin_sync_status() from public, anon, authenticated;
+grant execute on function public.sync_questions(text, jsonb), public.sync_roster(text, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.admin_sync_status() to authenticated;
