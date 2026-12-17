@@ -3,59 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>晨禎 SOP 線上測驗</title>
-<link rel="stylesheet" href="style.css?v=8">
+<title>SOP 線上測驗｜晨禎營造</title>
+<link rel="icon" href="assets/chenzhen-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="quiz.css?v=9">
 </head>
-<body>
-<header><h1>晨禎 SOP 線上測驗</h1><div class="row"><span class="who" id="who"></span><a class="hdr-link" href="admin.html" style="color:#fff">主管後台</a></div></header>
-<main>
-  <section id="s-who" class="card">
-    <h2>1. 選擇所屬單位與姓名</h2>
-    <label for="name-q">直接輸入姓名搜尋</label>
-    <div class="combo"><input type="text" id="name-q" placeholder="例如輸入「建林」" autocomplete="off"><div class="combo-list hidden" id="name-list"></div></div>
-    <p class="mute" style="margin:6px 0 14px">或依序選擇工地／部門與姓名：</p>
-    <div class="tabs" id="area-tabs"></div>
-    <label for="unit-q">工地／部門（可輸入搜尋）</label>
-    <div class="combo"><input type="text" id="unit-q" placeholder="載入中…" autocomplete="off"><div class="combo-list hidden" id="unit-list"></div></div>
-    <input type="hidden" id="unit">
-    <label for="person">姓名</label>
-    <select id="person" disabled><option value="">請先選工地／部門</option></select>
-    <p class="mute">名單依公司通訊錄，已離職或留職停薪者不會出現。找不到自己的名字請洽工務主管。</p>
-    <div class="row"><button id="who-next" disabled>下一步</button></div>
-    <div class="err" id="who-err"></div>
-  </section>
+<body data-view="loading">
+<header class="hd">
+  <img class="hd-logo" src="assets/chenzhen-logo.svg" alt="晨禎營造" width="229" height="32">
+  <strong class="hd-title" id="hd-title">SOP 線上測驗</strong>
+  <button type="button" class="link hd-act" id="hd-act" hidden></button>
+</header>
 
-  <section id="s-item" class="card hidden">
-    <h2>2. 選擇要測驗的工項</h2>
-    <div class="items" id="items"></div>
-    <div class="row" style="margin-top:12px"><button class="ghost" id="back-who">重新選擇姓名</button></div>
-  </section>
+<main id="main">
+  <section class="view" data-for="loading"><p class="mute" role="status">載入中…</p></section>
 
-  <section id="s-exam" class="hidden">
-    <div class="card">
-      <h2 id="exam-title"></h2>
-      <p class="mute">填充題請在底線處填入答案，有單位的題目只要填數字即可。全部作答完成後按「交卷」。</p>
-      <div id="questions"></div>
+  <!-- 1. 找到名字 -->
+  <section class="view narrow" data-for="who">
+    <h1 tabindex="-1">先找到你的名字</h1>
+    <div id="by-name">
+      <label for="name-q">姓名</label>
+      <input type="text" id="name-q" placeholder="輸入姓名的其中一、兩個字" autocomplete="off" enterkeyhint="search">
+      <div id="name-list" class="rows" aria-live="polite"></div>
+      <button type="button" class="link" id="use-unit">改用工地或部門找</button>
     </div>
-    <div class="card hidden" id="missing" style="border-color:#f5c26b;background:#fffaf0"></div>
-    <div class="bar"><span id="progress" class="mute" style="white-space:nowrap"></span>
-      <div class="row" style="flex-wrap:nowrap"><button class="ghost" id="exam-cancel">放棄</button><button id="submit">交卷</button></div></div>
-    <div class="err" id="exam-err"></div>
-  </section>
-
-  <section id="s-result" class="hidden">
-    <div class="card">
-      <h2 id="res-title"></h2>
-      <div class="score" id="res-score"></div>
-      <div id="res-summary"></div>
-      <div class="row" style="margin-top:12px">
-        <label style="margin:0"><input type="checkbox" id="only-wrong"> 只看答錯與待複核</label>
+    <div id="by-unit" hidden>
+      <div class="tabs" id="area-tabs"></div>
+      <div id="unit-pick">
+        <label for="unit-q" id="unit-label">工地</label>
+        <input type="text" id="unit-q" placeholder="輸入名稱可縮小範圍" autocomplete="off">
       </div>
+      <div id="unit-list" class="rows" aria-live="polite"></div>
+      <button type="button" class="link" id="use-name">改用姓名找</button>
     </div>
-    <div class="card" id="res-list"></div>
-    <div class="row" style="margin-bottom:24px"><button id="again">測驗其他工項</button></div>
+    <p class="mute">下次開啟會記住你。名單依公司通訊錄，找不到自己的名字請洽工務主管。</p>
+    <p class="foot-link"><a href="admin.html">主管後台</a></p>
+  </section>
+
+  <!-- 2. 選工項 -->
+  <section class="view" data-for="items">
+    <div id="resume"></div>
+    <div class="items-head">
+      <h1 tabindex="-1">我的測驗</h1>
+      <div class="items-find"><label for="item-q">找工項</label><input type="text" id="item-q" placeholder="輸入工項名稱，例如「模板」" autocomplete="off"></div>
+    </div>
+    <div id="items"></div>
+    <p class="foot-link"><a href="admin.html">主管後台</a></p>
+  </section>
+
+  <!-- 3. 分段題號＋作答 -->
+  <section class="view exam" data-for="map seg">
+    <div class="exam-map">
+      <h1 id="map-title" tabindex="-1"></h1>
+      <p class="mute" id="map-note"></p>
+      <div id="map"></div>
+      <div class="bar" id="map-bar"></div>
+    </div>
+    <div class="exam-seg">
+      <div class="seg-top">
+        <div class="seg-head"><h2 id="seg-title" tabindex="-1"></h2><span class="mute" id="seg-note" role="status"></span></div>
+        <div class="nums strip" id="strip"></div>
+      </div>
+      <form id="questions" autocomplete="off" novalidate></form>
+      <div class="bar" id="seg-bar"></div>
+    </div>
+  </section>
+
+  <!-- 4. 交卷前確認 -->
+  <section class="view narrow" data-for="confirm">
+    <h1 id="cf-title" tabindex="-1"></h1>
+    <p id="cf-note"></p>
+    <div id="cf-list" class="rows"></div>
+    <p class="err" id="cf-err" role="alert"></p>
+    <div class="bar" id="cf-bar"></div>
+  </section>
+
+  <!-- 5. 成績 -->
+  <section class="view result" data-for="result">
+    <div class="res-side">
+      <h1 class="score" id="res-score" tabindex="-1"></h1>
+      <p class="tags" id="res-tags"></p>
+      <p class="mute" id="res-note"></p>
+      <div id="res-map"></div>
+      <div class="bar"><button type="button" class="btn primary" id="again">測驗其他工項</button></div>
+    </div>
+    <div class="res-main">
+      <div class="tabs" id="res-tabs"></div>
+      <div id="res-list"></div>
+    </div>
+  </section>
+
+  <section class="view narrow" data-for="error">
+    <h1 tabindex="-1">載入失敗</h1>
+    <p id="er-msg"></p>
+    <div class="bar"><button type="button" class="btn primary" id="er-retry">重新載入</button></div>
   </section>
 </main>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
