@@ -1,0 +1,53 @@
+/* 作答頁與主管後台共用：色彩、字級、按鈕、欄位。數值取自「晨禎營造設計系統」 */
+:root{
+  color-scheme:light dark;
+  --brand-blue:#006cb7;--blue-hover:#00538d;            /* 實心底色，上面放白字 */
+  --link:#006cb7;--brand-blue-dark:#00538d;--brand-blue-tint:#e6f0f8;--brand-teal-dark:#00717d;
+  --ink:#2b2b2e;--brand-grey:#68676c;--control:#68676c;--line:#d5d7d9;--surface:#fff;--surface-muted:#efefef;
+  --danger:#b42318;--danger-tint:#fbeae8;--warning:#8a5300;--warning-tint:#fdf1dc;
+}
+/* 夜間模式：跟隨裝置設定 */
+@media (prefers-color-scheme:dark){:root{
+  --link:#74bbf0;--brand-blue-dark:#a9d4f5;--brand-blue-tint:#14344c;--brand-teal-dark:#63c8d2;
+  --ink:#ececee;--brand-grey:#b7b9bd;--control:#8d9096;--line:#3c4046;--surface:#17191c;--surface-muted:#26292d;
+  --danger:#ff9d91;--danger-tint:#4b1f1a;--warning:#f0c070;--warning-tint:#42300f;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--surface);color:var(--ink);font:16px/28px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font-size:28px;line-height:40px}
+h2{font-size:22px;line-height:32px}
+h1:focus,h2:focus{outline:0}
+a,.link{color:var(--link)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.mute{color:var(--brand-grey);font-size:14px;line-height:22px}
+.err{color:var(--danger);font-weight:700}
+.err:empty{display:none}
+.link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;text-decoration:underline;cursor:pointer;text-align:left}
+
+/* 頁首 */
+.hd{display:flex;align-items:center;gap:16px;min-height:64px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.hd-logo{height:28px;width:auto;display:block}
+.hd-act{margin-left:auto;font-size:14px;line-height:20px;text-align:right}
+/* Logo 沒有反白版，夜間模式時墊白底 */
+@media (prefers-color-scheme:dark){.hd-logo{box-sizing:content-box;padding:6px 8px;border-radius:2px;background:#fff}}
+
+/* 欄位與按鈕 */
+label{display:block;margin-bottom:8px;font-size:14px;line-height:20px;font-weight:700}
+input:is([type=text],[type=email],[type=password],[type=date]),select{width:100%;min-height:52px;padding:0 12px;border:1px solid var(--control);border-radius:2px;background:var(--surface);font-size:18px}
+.btn{min-height:52px;padding:0 20px;border:1px solid var(--control);border-radius:2px;background:var(--surface);font-weight:700;line-height:24px;cursor:pointer}
+@media (hover:hover){.btn:hover{background:var(--surface-muted)}}
+.btn.primary{background:var(--brand-blue);border-color:var(--brand-blue);color:#fff}
+@media (hover:hover){.btn.primary:hover{background:var(--blue-hover)}}
+.btn:disabled,.btn.primary:disabled{background:var(--surface-muted);border-color:var(--line);color:var(--brand-grey);cursor:default}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{flex:1 1 0;min-height:48px;padding:0 8px;border:0;border-bottom:4px solid transparent;background:none;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--link);color:var(--link);font-weight:700}
+
+/* 標籤 */
+.tag{display:inline-block;padding:1px 8px;border-radius:2px;background:var(--surface-muted);font-size:13px;line-height:20px;font-weight:700;white-space:nowrap}
+.tag.wrong{background:var(--danger-tint);color:var(--danger)}
+.tag.pending{background:var(--warning-tint);color:var(--warning)}

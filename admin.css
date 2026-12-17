@@ -1,0 +1,116 @@
+/* 主管後台專用樣式，共用部分在 base.css */
+main{max-width:1280px;margin:0 auto;padding:16px 16px 96px}
+.hd{position:relative;padding:0 16px}
+.hd-name{display:none}
+.hd-home,.acct{margin-left:auto}
+.hd-home{font-size:14px}
+.acct{position:relative}
+.acct-menu{position:absolute;right:0;top:100%;z-index:5;display:grid;min-width:220px;padding:12px 16px;border:1px solid var(--control);border-radius:2px;background:var(--surface)}
+.acct-menu p{overflow-wrap:anywhere}
+
+/* 主選單：手機固定在下方 */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--line);background:var(--surface)}
+.nav button{min-height:56px;padding:0 4px;border:0;border-top:4px solid transparent;background:none;font-size:14px;cursor:pointer}
+.nav button[aria-current]{border-color:var(--link);color:var(--link);font-weight:700}
+.count{display:inline-block;margin-left:6px;padding:0 8px;border-radius:2px;background:var(--danger-tint);color:var(--danger);font-size:14px;line-height:22px;font-weight:700}
+
+/* 版面 */
+.box{display:grid;gap:16px;max-width:440px;margin:0 auto}
+.page{display:grid;gap:16px}
+.page[hidden]{display:none!important}
+.block{display:grid;gap:12px;margin-top:8px}
+.page .tabs{margin:0}
+.page [data-tab]{display:grid;gap:16px}
+#rec,#detail{display:grid;gap:16px}
+.msg:empty{display:none}
+.msg{color:var(--danger);font-weight:700}
+.msg.ok{color:var(--brand-teal-dark)}
+.fields{display:grid;gap:12px 16px}
+.focus{display:flex;flex-wrap:wrap;gap:8px 40px;align-items:flex-end}
+.focus p{color:var(--brand-grey);font-size:14px;line-height:20px}
+.focus b{font-size:22px;line-height:32px;font-variant-numeric:tabular-nums}
+.focus div:first-child b{font-size:32px;line-height:40px}
+summary{min-height:44px;display:flex;align-items:center;color:var(--link);cursor:pointer}
+summary::before{content:"＋";margin-right:8px}
+details[open]>summary::before{content:"－"}
+.filter>summary{justify-content:center;border:1px solid var(--control);border-radius:2px;color:var(--ink);font-size:14px;font-weight:700}
+.filter[open]>summary{margin-bottom:12px}
+.panel{display:grid;gap:12px;padding:16px;border:1px solid var(--control);border-radius:2px}
+.panel-h,.acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.panel-h{justify-content:space-between}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0 16px}
+.check{display:flex;gap:8px;align-items:center;min-height:44px;margin:0;font-weight:400;font-size:16px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--link)}
+input[type=file]{max-width:100%;min-height:44px;font-size:14px}
+.btn.sm{min-height:44px;padding:0 16px;font-size:14px;line-height:20px}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+dialog{width:min(480px,calc(100vw - 32px));padding:24px;border:2px solid var(--danger);border-radius:0;background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog h2{font-size:18px;line-height:28px;overflow-wrap:anywhere}
+dialog p{margin:12px 0 16px}
+
+/* 表格：手機每列變成一個區塊 */
+table{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);font-size:14px;line-height:22px}
+th{padding:11px 12px;background:var(--surface-muted);text-align:left;white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--brand-teal-dark);font-weight:700}
+.warn{color:var(--warning);font-weight:700}
+.bad{color:var(--danger);font-weight:700}
+.off td{color:var(--brand-grey)}
+.judge{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:12px;align-items:center}
+.meter i{height:8px;background:var(--surface-muted)}
+.meter u{display:block;height:8px;background:var(--link)}
+.meter.low u{background:var(--danger)}
+.meter b{text-align:right;font-variant-numeric:tabular-nums}
+.meter.low b{color:var(--danger)}
+td details p{margin-top:4px}
+td summary{min-height:32px;font-size:14px}
+@media (max-width:899px){
+  table,tbody{display:block}
+  thead{display:none}
+  tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;padding:16px 0;border-bottom:1px solid var(--line)}
+  td{grid-column:1/-1;padding:0;border:0;font-size:16px;line-height:26px;text-align:left}
+  td.half{grid-column:auto}
+  .n{text-align:left}
+  td.none{display:none}
+  td[data-l]::before{content:attr(data-l);display:block;color:var(--brand-grey);font-size:14px;line-height:20px;font-weight:400}
+  td.sub{font-size:14px;line-height:20px;color:var(--brand-grey)}
+  .judge{justify-content:stretch;margin-top:8px}
+  .judge .btn{flex:1 1 0}
+  .scores tr{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 16px;padding:8px 0}
+  .scores td{grid-column:1}
+  .scores .sc{grid-column:2;grid-row:1;font-size:22px;line-height:28px;text-align:right}
+  .scores .pd{grid-column:2;grid-row:2;text-align:right;font-size:14px;line-height:20px}
+}
+
+/* 作答明細 */
+.a{padding:14px 0;border-bottom:1px solid var(--line)}
+.a-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.a p{overflow-wrap:anywhere}
+.a p+p{margin-top:6px;font-size:14px;line-height:22px}
+
+@media (min-width:900px){
+  .hd{padding:0 32px}
+  .hd-logo{height:32px}
+  .hd-name{display:block}
+  main{padding:32px 32px 64px}
+  .nav{position:static;display:flex;margin:0 auto;padding:0;border:0}
+  .nav button{min-height:64px;padding:0 24px;border-top:0;border-left:1px solid var(--control);box-shadow:inset 0 0 0 transparent;font-size:16px}
+  .nav button:last-child{border-right:1px solid var(--control)}
+  .nav button[aria-current]{border-color:var(--control);box-shadow:inset 0 -4px var(--link)}
+  .acct,.hd-home{margin-left:0}
+  #home{margin-left:auto}
+  .page{gap:24px}
+  .page [data-tab],#rec,#detail{gap:24px}
+  .tabs button{flex:0 0 auto;padding:0 20px}
+  .block{margin-top:16px}
+  .fields{display:flex;flex-wrap:wrap;align-items:flex-end}
+  .fields>div{flex:1 1 180px;max-width:320px}
+  .fields>.grow{flex:2 1 320px;max-width:none}
+  #m-form .grow{flex:0 1 420px}
+  .filter>summary{display:none}
+  th,td{vertical-align:middle}
+  .meter{min-width:200px}
+}

@@ -1,4 +1,4 @@
-import { rpc } from './api.js?v=9';
+import { rpc } from './api.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -302,6 +302,19 @@ $('questions').addEventListener('keydown', (e) => {
   const boxes = [...$('questions').querySelectorAll('input')], next = boxes[boxes.indexOf(e.target) + 1];
   (next || $('seg-next')).focus();
 });
+
+// 手機鍵盤：點題目文字或空白處就收起，也可以按「收起鍵盤」
+const isText = (el) => el?.matches?.('input[type=text]');
+const hideKeyboard = () => { if (isText(document.activeElement)) document.activeElement.blur(); };
+let down = null;
+document.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+document.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) return;
+  if (!e.target.closest('input,button,a,label')) hideKeyboard();
+});
+$('kb-hide').onclick = hideKeyboard;
+document.addEventListener('focusin', (e) => document.body.classList.toggle('typing', isText(e.target)));
+document.addEventListener('focusout', () => document.body.classList.remove('typing'));
 
 // ---------- 4. 交卷 ----------
 function openConfirm(mode = 'push') {

@@ -1,154 +1,300 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { auth, rpc } from './admin-api.js?v=10';
 
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (t) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
-const resTag = (r) => r === 'correct' ? '<span class="tag ok">正確</span>' : r === 'pending' ? '<span class="tag warn">待複核</span>' : '<span class="tag bad">錯誤</span>';
-const givenText = (g) => Array.isArray(g) ? g.filter((x) => x !== '').join('、') : (g ?? '');
+const fmt = (t) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const day = (d) => (d ? String(d).slice(0, 10).replaceAll('-', '/') : '');
+const slots = (s) => String(s ?? '').split('｜').join('、');
+const givenText = (g) => (Array.isArray(g) ? g.filter((x) => x !== '').join('、') : (g ?? ''));
+const wide = window.matchMedia('(min-width:900px)');
 let XLSX = null;
-// 手機版：把表頭文字帶到每格的 data-label，CSS 以卡片方式顯示
-const labelTable = (t) => {
-  const heads = [...t.querySelectorAll('tr:first-child th')].map((th) => th.textContent.trim());
-  t.querySelectorAll('tr').forEach((tr) => [...tr.children].forEach((td, i) => { if (td.tagName === 'TD' && heads[i]) td.dataset.label = heads[i]; }));
-};
-document.querySelectorAll('table').forEach((t) => new MutationObserver(() => labelTable(t)).observe(t, { childList: true, subtree: true }));
-let attempts = [];
 let isAdmin = false;
 
-async function rpc(fn, args) {
-  const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message);
-  return data;
+// 表格：cols 為 [表頭, 樣式]；手機版由 data-l 顯示欄名，樣式含 nl 時不顯示
+function table(cols, rows, cls = '') {
+  return `<table class="${cls}"><thead><tr>${cols.map(([h, c = '']) => `<th scope="col" class="${c}">${h}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map((r) => `<tr class="${r.cls || ''}" ${r.attr || ''}>${r.cells.map((v, i) => { const [h, c = ''] = cols[i]; return `<td class="${c}${v === '' ? ' none' : ''}"${h && !/\bnl\b/.test(c) ? ` data-l="${h}"` : ''}>${v}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
+}
+const empty = (t) => `<p class="mute">${t}</p>`;
+function msg(id, text, ok = false) { const el = $(id); el.textContent = text; el.classList.toggle('ok', ok); }
+// 載入一塊資料：失敗時顯示原因與重試按鈕；連續切換時只採用最後一次
+const turn = {};
+async function load(box, get, draw) {
+  const el = $(box), n = (turn[box] = (turn[box] || 0) + 1);
+  el.innerHTML = empty('載入中…');
+  try {
+    const data = await get();
+    if (n === turn[box]) draw(data);
+  } catch (e) {
+    if (n !== turn[box]) return;
+    el.innerHTML = `<p class="err">載入失敗。（${esc(e.message)}）</p><button type="button" class="btn">重新載入</button>`;
+    el.querySelector('button').onclick = () => load(box, get, draw);
+  }
+}
+// 確認視窗：影響別人權限或作答資格的動作，先確認再執行
+function ask(title, text, okText) {
+  $('ask-t').textContent = title; $('ask-m').textContent = text; $('ask-ok').textContent = okText;
+  return new Promise((done) => {
+    const d = $('ask');
+    d.returnValue = '';
+    $('ask-ok').onclick = () => d.close('ok'); $('ask-no').onclick = () => d.close('');
+    d.onclose = () => done(d.returnValue === 'ok');
+    d.showModal();
+  });
 }
 
 // ---------- 登入 ----------
-$('btn-login').onclick = async () => {
-  $('login-err').textContent = '';
-  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
-  if (error) $('login-err').textContent = error.message.includes('Invalid') ? 'Email 或密碼錯誤' : error.message; else boot();
+const here = () => location.origin + location.pathname;
+$('login').onsubmit = async (e) => {
+  e.preventDefault(); msg('login-msg', '');
+  const { error } = await auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  if (error) msg('login-msg', error.message.includes('Invalid') ? 'Email 或密碼錯誤' : error.message); else boot();
 };
 $('btn-signup').onclick = async () => {
-  $('login-err').textContent = '';
-  if ($('pw').value.length < 8) { $('login-err').textContent = '密碼至少 8 碼'; return; }
-  const { data, error } = await sb.auth.signUp({ email: $('email').value.trim(), password: $('pw').value, options: { emailRedirectTo: location.origin + location.pathname } });
-  if (error) { $('login-err').textContent = /Database error|未受邀/.test(error.message) ? '此 Email 未受邀，或邀請已超過 3 天，請洽主管重新邀請。' : error.message; return; }
+  msg('login-msg', '');
+  if ($('pw').value.length < 8) return msg('login-msg', '密碼至少 8 碼');
+  const { data, error } = await auth.signUp({ email: $('email').value.trim(), password: $('pw').value, options: { emailRedirectTo: here() } });
+  if (error) return msg('login-msg', /Database error|未受邀/.test(error.message) ? '此 Email 未受邀，或邀請已超過 3 天，請洽管理員重新邀請。' : error.message);
   if (data.session) { history.replaceState(null, '', location.pathname); boot(); }
-  else $('login-err').textContent = '帳號已建立，請到信箱點確認連結，再回來登入。';
+  else msg('login-msg', '帳號已建立，請到信箱點確認連結，再回來登入。', true);
 };
 $('btn-forgot').onclick = async () => {
   const email = $('email').value.trim();
-  if (!email) { $('login-err').textContent = '請先輸入 Email'; return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  $('login-err').textContent = error ? error.message : '已寄出重設密碼信，請到信箱點連結後設定新密碼。';
+  if (!email) return msg('login-msg', '請先輸入 Email');
+  const { error } = await auth.resetPasswordForEmail(email, { redirectTo: here() });
+  if (error) msg('login-msg', error.message); else msg('login-msg', '已寄出重設密碼信，請到信箱點連結後設定新密碼。', true);
 };
 // 修改密碼（登入中）或從重設信連結回來
+let recovering = false;
 function openChpw(title) {
-  $('chpw-title').textContent = title; $('chpw-err').textContent = ''; $('pw1').value = $('pw2').value = '';
-  $('chpw').classList.remove('hidden'); $('login').classList.add('hidden');
+  $('chpw-title').textContent = title; msg('chpw-msg', ''); $('pw1').value = $('pw2').value = '';
+  $('chpw').hidden = false; $('login').hidden = true; $('app').hidden = true; $('nav').hidden = true;
+  $('chpw-cancel').hidden = recovering;
 }
-$('chpw-open').onclick = () => { $('acct').classList.remove('open'); openChpw('修改密碼'); };
-$('acct-btn').onclick = (e) => { e.stopPropagation(); $('acct').classList.toggle('open'); };
-document.addEventListener('click', (e) => { if (!$('acct').contains(e.target)) $('acct').classList.remove('open'); });
-$('chpw-cancel').onclick = () => $('chpw').classList.add('hidden');
-$('chpw-save').onclick = async () => {
-  if ($('pw1').value.length < 8) { $('chpw-err').textContent = '密碼至少 8 碼'; return; }
-  if ($('pw1').value !== $('pw2').value) { $('chpw-err').textContent = '兩次輸入的密碼不同'; return; }
-  const { error } = await sb.auth.updateUser({ password: $('pw1').value });
-  if (error) { $('chpw-err').textContent = error.message; return; }
-  $('chpw').classList.add('hidden');
+const closeChpw = () => { $('chpw').hidden = true; $('app').hidden = false; $('nav').hidden = false; };
+$('chpw-open').onclick = () => { menu(false); openChpw('修改密碼'); };
+$('chpw-cancel').onclick = closeChpw;
+$('chpw').onsubmit = async (e) => {
+  e.preventDefault();
+  if ($('pw1').value.length < 8) return msg('chpw-msg', '密碼至少 8 碼');
+  if ($('pw1').value !== $('pw2').value) return msg('chpw-msg', '兩次輸入的密碼不同');
+  const { error } = await auth.updateUser({ password: $('pw1').value });
+  if (error) return msg('chpw-msg', error.message);
+  recovering = false; $('chpw').hidden = true;
   history.replaceState(null, '', location.pathname);
   boot();
 };
-sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') openChpw('設定新密碼'); });
-$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') { recovering = true; openChpw('設定新密碼'); } });
+$('logout').onclick = async () => { await auth.signOut(); location.reload(); };
+function menu(open) { $('acct-menu').hidden = !open; $('acct-btn').setAttribute('aria-expanded', open); }
+$('acct-btn').onclick = () => menu($('acct-menu').hidden);
+document.addEventListener('click', (e) => { if (!$('acct').contains(e.target)) menu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
 
 async function boot() {
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return;
-  if (!(await rpc('is_manager'))) { $('login-err').textContent = '這個帳號不在主管名單內。'; await sb.auth.signOut(); return; }
-  $('who').textContent = data.session.user.email;
-  isAdmin = (await rpc('my_role')) === 'admin';
-  document.querySelectorAll('.admin-only').forEach((el) => el.classList.toggle('hidden', !isAdmin));
-  $('logout').classList.remove('hidden'); $('chpw-open').classList.remove('hidden'); $('acct-btn').classList.remove('hidden');
-  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
-  await loadAttempts();
-  refreshPendingCount();
+  const { data } = await auth.getSession();
+  if (!data.session || recovering) return;
+  try {
+    if (!(await rpc('is_manager'))) { await auth.signOut(); return msg('login-msg', '這個帳號不在主管名單內。'); }
+    isAdmin = (await rpc('my_role')) === 'admin';
+    if (recovering) return;
+    $('who').textContent = `${data.session.user.email}（${isAdmin ? '管理員' : '主管'}）`;
+    $$('.admin-only').forEach((el) => { el.hidden = !isAdmin; });
+    $('login').hidden = true; $('home').hidden = true;
+    $('acct').hidden = false; $('app').hidden = false; $('nav').hidden = false;
+    // 有事要處理就先看待處理，沒有就直接看成績
+    const n = await refreshTodo();
+    openPage(n ? 'todo' : 'score');
+  } catch (e) { msg('login-msg', `無法載入後台，請重新登入。（${e.message}）`); $('login').hidden = false; }
 }
 
-// ---------- 分頁 ----------
-$('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => {
-  $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-  b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.t));
-  ({ 't-bank': loadBankItems, 't-stats': loadStatsItems, 't-pending': loadPending, 't-hr': loadHr, 't-mgr': loadMgr, 't-import': loadSync }[b.dataset.t] || (() => {}))();
-});
+// ---------- 主選單與分頁 ----------
+const tabs = { score: 'rec', set: 'bank' };
+const open = {
+  todo: () => { loadPending(); loadHr(); },
+  rec: () => { closeDetail(); loadAttempts(); }, rate: () => loadItems('s-item', loadStats),
+  bank: () => loadItems('b-item', loadBank), sync: loadSync, mgr: loadMgr,
+};
+function openPage(p) {
+  $$('#nav button').forEach((b) => (b.dataset.p === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  $$('.page').forEach((s) => { s.hidden = s.dataset.p !== p; });
+  window.scrollTo(0, 0);
+  if (p === 'todo') open.todo(); else openTab(p, tabs[p]);
+}
+function openTab(p, t) {
+  tabs[p] = t;
+  $$(`[data-tabs=${p}] button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
+  $$(`.page[data-p=${p}] [data-tab]`).forEach((d) => { d.hidden = d.dataset.tab !== t; });
+  open[t]();
+}
+$$('#nav button').forEach((b) => { b.onclick = () => openPage(b.dataset.p); });
+$$('[data-tabs] button').forEach((b) => { b.onclick = () => openTab(b.closest('[data-tabs]').dataset.tabs, b.dataset.t); });
 
-// ---------- 成績紀錄 ----------
-async function loadAttempts() {
-  attempts = await rpc('admin_attempts', { p_from: $('f-from').value || null, p_to: $('f-to').value || null });
-  const opts = (sel, vals) => { const cur = $(sel).value; $(sel).innerHTML = '<option value="">全部</option>' + [...new Set(vals)].sort().map((v) => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join(''); };
-  opts('f-item', attempts.map((a) => a.work_item)); opts('f-unit', attempts.map((a) => a.unit));
-  renderAttempts();
+// ---------- 1. 待處理 ----------
+let pendingN = 0, hrN = 0;
+// 名單只有管理員能確認，所以一般主管的數字只算待複核
+function showTodo() {
+  const n = pendingN + (isAdmin ? hrN : 0);
+  $('todo-n').textContent = n; $('todo-n').hidden = !n;
+  $('p-title').textContent = pendingN ? `作答待複核，還有 ${pendingN} 題` : '作答待複核';
+  $('h-title').textContent = hrN ? `名單待確認，${hrN} 人` : '名單待確認';
+  return n;
 }
-function filtered() {
-  return attempts.filter((a) => (!$('f-item').value || a.work_item === $('f-item').value) && (!$('f-unit').value || a.unit === $('f-unit').value));
+async function refreshTodo() {
+  const [p, h] = await Promise.all([rpc('admin_pending'), rpc('admin_hr_unmatched')]);
+  pendingN = p.length; hrN = h.length;
+  return showTodo();
 }
+function loadPending() {
+  return load('p-list', () => rpc('admin_pending'), (rows) => {
+    pendingN = rows.length; showTodo();
+    if (!rows.length) { $('p-list').innerHTML = empty('目前沒有待複核的作答。'); return; }
+    $('p-list').innerHTML = table([['同仁', 'nl'], ['題目', 'nl'], ['標準答案', 'half'], ['同仁作答', 'half'], ['判定', 'n nl']], rows.map((r) => ({ attr: `data-id="${r.answer_id}"`, cells: [
+      `<b>${esc(r.work_item)}</b><br>${esc(r.unit)}，${esc(r.staff_name)}<br><span class="mute">${fmt(r.submitted_at)}</span>`,
+      `${esc(r.stem)}<span class="mute">（第 ${r.qno} 題）</span>`, `<b>${esc(slots(r.answer))}</b>`, `<span class="warn">${esc(givenText(r.given))}</span>`, '<div class="judge"></div>'] })));
+    $$('tr[data-id]', $('p-list')).forEach((tr) => judge(tr, null));
+  });
+}
+// 判定後留在原處，按錯可以立刻改判；重新整理後才從清單移除
+function judge(tr, done) {
+  const box = tr.querySelector('.judge');
+  box.innerHTML = done === null
+    ? '<button type="button" class="btn sm" data-ok="0">判錯</button><button type="button" class="btn sm" data-ok="1">判對</button>'
+    : `<span class="${done ? 'ok' : 'bad'}">已判${done ? '對' : '錯'}</span><button type="button" class="btn sm" data-ok="${done ? 0 : 1}">改判${done ? '錯' : '對'}</button>`;
+  $$('button', box).forEach((b) => { b.onclick = async () => {
+    const ok = b.dataset.ok === '1';
+    $$('button', box).forEach((x) => { x.disabled = true; });
+    try {
+      await rpc('admin_review', { p_answer_id: Number(tr.dataset.id), p_correct: ok });
+      if (done === null) { pendingN--; showTodo(); }
+      judge(tr, ok);
+    } catch (e) { judge(tr, done); box.insertAdjacentHTML('beforeend', `<span class="bad">沒有存成功，請再按一次。（${esc(e.message)}）</span>`); }
+  }; });
+}
+function loadHr() {
+  $('h-note').textContent = `人資異動和通訊錄的部門對不上，系統不會自動停用。${isAdmin ? '確認是同一人後，系統會依人資記錄停用，成績保留。' : '由管理員確認，這裡僅供查看。'}`;
+  return load('h-list', () => rpc('admin_hr_unmatched'), (rows) => {
+    hrN = rows.length; showTodo();
+    if (!rows.length) { $('h-list').innerHTML = empty('沒有需要確認的人員。'); return; }
+    const cols = [['姓名', 'nl'], ['異動', 'nl'], ['人資記錄部門', 'half'], ['通訊錄部門', 'half']];
+    if (isAdmin) cols.push(['處理', 'n nl']);
+    $('h-list').innerHTML = table(cols, rows.map((r, i) => ({ cells: [`<b>${esc(r.name)}</b>`,
+      `${esc(r.kind)}${r.effective_date ? `，${day(r.effective_date)}${r.end_date ? ` 至 ${day(r.end_date)}` : ' 生效'}` : ''}`, esc(r.hr_dept), esc(r.roster_dept),
+      ...(isAdmin ? [`<div class="judge"><button type="button" class="btn sm" data-i="${i}">是同一人</button></div>`] : [])] })));
+    $$('button[data-i]', $('h-list')).forEach((b) => { b.onclick = async () => {
+      const r = rows[Number(b.dataset.i)];
+      if (!(await ask(`確認 ${r.name} 是同一人？`, `確認後，系統會依人資記錄（${r.kind}${r.effective_date ? `，${day(r.effective_date)} 生效` : ''}）停用作答資格，之後同步也會保留這個確認。歷史成績保留。`, '是同一人'))) return;
+      b.disabled = true;
+      try { await rpc('admin_hr_confirm', { p_name: r.name, p_hr_dept: r.hr_dept, p_roster_dept: r.roster_dept }); loadHr(); }
+      catch (e) { b.disabled = false; b.insertAdjacentHTML('afterend', `<span class="bad">沒有存成功。（${esc(e.message)}）</span>`); }
+    }; });
+  });
+}
+
+// ---------- 2. 成績紀錄 ----------
+const PAGE = 100;
+let attempts = [], shown = PAGE;
+function loadAttempts() {
+  shown = PAGE;
+  return load('a-list', () => rpc('admin_attempts', { p_from: $('f-from').value || null, p_to: $('f-to').value || null }), (rows) => {
+    attempts = rows;
+    const opts = (id, vals) => { const cur = $(id).value; $(id).innerHTML = '<option value="">全部</option>' + [...new Set(vals)].sort().map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join(''); };
+    opts('f-item', attempts.map((a) => a.work_item)); opts('f-unit', attempts.map((a) => a.unit));
+    renderAttempts();
+  });
+}
+const filtered = () => attempts.filter((a) => (!$('f-item').value || a.work_item === $('f-item').value) && (!$('f-unit').value || a.unit === $('f-unit').value));
 function renderAttempts() {
   const rows = filtered();
-  const avg = rows.length ? (rows.reduce((s, a) => s + Number(a.score), 0) / rows.length).toFixed(1) : '-';
-  $('a-summary').textContent = `共 ${rows.length} 筆，平均 ${avg} 分，${new Set(rows.map((a) => a.staff_name + a.unit)).size} 人。點一列看作答明細。`;
-  $('a-table').innerHTML = '<tr><th>交卷時間</th><th>工地／部門</th><th>姓名</th><th>工項</th><th>分數</th><th>答對</th><th>待複核</th><th>題數</th></tr>' +
-    rows.map((a) => `<tr class="click" data-id="${a.id}"><td>${fmt(a.submitted_at)}</td><td>${esc(a.unit)}</td><td>${esc(a.staff_name)}</td><td>${esc(a.work_item)}</td><td><b>${a.score}</b></td><td>${a.correct}</td><td>${a.pending ? `<span class="warn">${a.pending}</span>` : 0}</td><td>${a.total}</td></tr>`).join('');
-  $('a-table').querySelectorAll('tr.click').forEach((tr) => tr.onclick = () => showDetail(tr.dataset.id));
-  $('a-detail').innerHTML = '';
+  const avg = rows.length ? (rows.reduce((s, a) => s + Number(a.score), 0) / rows.length).toFixed(1) : '—';
+  $('a-sum').innerHTML = [['平均分數', `${avg} 分`], ['作答人數', `${new Set(rows.map((a) => a.staff_name + a.unit)).size} 人`], ['交卷筆數', `${rows.length} 筆`]].map(([k, v]) => `<div><p>${k}</p><b>${v}</b></div>`).join('');
+  const on = [$('f-from').value || $('f-to').value ? `${day($('f-from').value) || '最早'} 至 ${day($('f-to').value) || '今天'}` : '', $('f-item').value, $('f-unit').value].filter(Boolean);
+  $('filter-sum').textContent = on.length ? `篩選：${on.join('，')}` : '篩選與下載';
+  if (!rows.length) { $('a-list').innerHTML = empty('這個條件下沒有成績。請調整日期、工項或工地。'); return; }
+  $('a-list').innerHTML = table([['姓名', 'nl'], ['工地／部門', 'nl sub'], ['交卷時間', 'nl sub'], ['分數（分）', 'n nl sc'], ['答對 / 題數', 'n nl sub'], ['待複核', 'n nl pd']], rows.slice(0, shown).map((a) => ({ cells: [
+    `<button type="button" class="link" data-id="${esc(a.id)}"><b>${esc(a.staff_name)}，${esc(a.work_item)}</b></button>`, esc(a.unit), fmt(a.submitted_at), `<b>${esc(a.score)}</b>`, `${wide.matches ? '' : '答對 '}${a.correct} / ${a.total}`, a.pending ? `<span class="warn">${a.pending} 題${wide.matches ? '' : '待複核'}</span>` : ''] })), 'scores') +
+    (rows.length > shown ? `<button type="button" class="btn" id="a-more">再顯示 ${Math.min(PAGE, rows.length - shown)} 筆（共 ${rows.length} 筆）</button>` : '');
+  $$('button[data-id]', $('a-list')).forEach((b) => { b.onclick = () => showDetail(attempts.find((a) => String(a.id) === b.dataset.id)); });
+  if ($('a-more')) $('a-more').onclick = () => { shown += PAGE; renderAttempts(); };
 }
-async function showDetail(id) {
-  const a = attempts.find((x) => x.id === id);
-  const d = await rpc('admin_attempt_detail', { p_attempt: id });
-  $('a-detail').innerHTML = `<h2 style="margin-top:16px">${esc(a.staff_name)}｜${esc(a.work_item)}｜${a.score} 分</h2>` +
-    d.map((x) => `<div class="q"><span class="qno">${x.qno}.</span>${esc(x.stem)}${resTag(x.result)}${x.reviewed_by ? '<span class="tag">已複核</span>' : ''}
-      <div class="ans">作答：${esc(givenText(x.given)) || '<span class="mute">（未作答）</span>'}<br>答案：<b>${esc(String(x.answer).split('｜').join('、'))}</b></div></div>`).join('');
-  $('a-detail').scrollIntoView({ behavior: 'smooth' });
-}
-$('f-go').onclick = () => loadAttempts();
-$('f-item').onchange = renderAttempts; $('f-unit').onchange = renderAttempts;
+$('f-from').onchange = loadAttempts; $('f-to').onchange = loadAttempts;
+$('f-item').onchange = () => { shown = PAGE; renderAttempts(); }; $('f-unit').onchange = $('f-item').onchange;
+const syncFilter = () => { if (wide.matches) $('filter').open = true; };
+wide.addEventListener('change', () => { syncFilter(); if (attempts.length) renderAttempts(); }); syncFilter();
 $('f-csv').onclick = () => {
   const rows = [['交卷時間', '工地／部門', '姓名', '工項', '分數', '答對', '待複核', '題數'], ...filtered().map((a) => [fmt(a.submitted_at), a.unit, a.staff_name, a.work_item, a.score, a.correct, a.pending, a.total])];
-  const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  link.download = `SOP測驗成績_${new Date().toISOString().slice(0, 10)}.csv`; link.click();
+  link.download = `SOP測驗成績_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`; link.click();
 };
 
-// ---------- 題庫 ----------
-let bank = [];
-async function loadBankItems() {
-  if (!$('b-item').options.length) {
-    const items = await rpc('quiz_work_items');
-    $('b-item').innerHTML = items.map((w) => `<option>${esc(w.name)}</option>`).join('');
-    $('b-item').onchange = loadBank; $('b-q').oninput = renderBank;
-  }
-  loadBank();
+// 作答明細：手機的返回鍵會回到成績紀錄
+const KIND = { wrong: '答錯', pending: '待複核', correct: '答對' };
+const kind = (r) => (r === 'correct' || r === 'pending' ? r : 'wrong');
+let backTo = 0;
+function closeDetail() { $('detail').hidden = true; $('rec').hidden = false; }
+window.onpopstate = () => { if (!$('detail').hidden) { closeDetail(); window.scrollTo(0, backTo); } };
+function showDetail(a) {
+  backTo = window.scrollY;
+  history.pushState({ detail: 1 }, '');
+  $('rec').hidden = true; $('detail').hidden = false;
+  window.scrollTo(0, 0);
+  load('detail', () => rpc('admin_attempt_detail', { p_attempt: a.id }), (d) => {
+    const n = (k) => d.filter((x) => kind(x.result) === k).length;
+    let tab = n('wrong') ? 'wrong' : n('pending') ? 'pending' : 'all';
+    const draw = () => {
+      const rows = d.filter((x) => tab === 'all' || kind(x.result) === tab);
+      $('detail').innerHTML = `<button type="button" class="link" id="d-back">回成績紀錄</button><div><h2>${esc(a.staff_name)}，${esc(a.work_item)}，${esc(a.score)} 分</h2><p class="mute">${esc(a.unit)}，${fmt(a.submitted_at)} 交卷</p></div>
+        <div class="tabs">${[['wrong', `答錯 ${n('wrong')}`], ['pending', `待複核 ${n('pending')}`], ['all', `全部 ${d.length}`]].map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>
+        <div>${rows.map((x) => `<article class="a"><div class="a-h"><b>第 ${x.qno} 題</b><span><span class="tag ${kind(x.result)}">${KIND[kind(x.result)]}</span>${x.reviewed_by ? ' <span class="tag">已複核</span>' : ''}</span></div><p>${esc(x.stem)}</p><p>同仁作答：${esc(givenText(x.given)) || '未作答'}<br><b>標準答案：${esc(slots(x.answer))}</b></p></article>`).join('') || empty('這一類沒有題目。')}</div>`;
+      $('d-back').onclick = () => history.back();
+      $$('.tabs button', $('detail')).forEach((b) => { b.onclick = () => { tab = b.dataset.k; draw(); }; });
+    };
+    draw();
+  });
 }
-async function loadBank() { bank = await rpc('admin_questions', { p_work_item: $('b-item').value }); renderBank(); }
+
+// ---------- 題目答對率 ----------
+let itemNames = null;
+async function loadItems(sel, then) {
+  const box = sel === 's-item' ? 's-list' : 'b-list';
+  if ($(sel).options.length) return then();
+  return load(box, async () => { itemNames ||= (await rpc('quiz_work_items')).map((w) => w.name); }, () => {
+    $(sel).innerHTML = itemNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    $(sel).onchange = then;
+    then();
+  });
+}
+function loadStats() {
+  return load('s-list', () => rpc('admin_question_stats', { p_work_item: $('s-item').value }), (rows) => {
+    $('s-list').innerHTML = rows.length ? table([['題目', 'nl'], ['標準答案', ''], ['答對率', 'nl'], ['作答數', 'n half'], ['答錯', 'n half'], ['待複核', 'n half']], rows.map((r) => ({ cells: [
+      `<b>第 ${r.qno} 題</b><br>${esc(r.stem)}`, `<b>${esc(slots(r.answer))}</b>`,
+      `<div class="meter ${r.rate < 50 ? 'low' : ''}"><i><u style="width:${Number(r.rate)}%"></u></i><b>${esc(r.rate)}%</b></div>`, r.attempts, r.wrong, r.pending || ''] })))
+      : empty('這個工項還沒有人作答。');
+  });
+}
+
+// ---------- 3. 題庫 ----------
+let bank = [];
+function loadBank() { $('b-sum').textContent = ''; return load('b-list', () => rpc('admin_questions', { p_work_item: $('b-item').value }), (rows) => { bank = rows; renderBank(); }); }
+$('b-q').oninput = () => { if (bank.length) renderBank(); };
 function renderBank() {
   const k = $('b-q').value.trim();
   const rows = bank.filter((q) => !k || [q.stem, q.answer, q.accepted, q.feedback].some((v) => String(v ?? '').includes(k)));
-  const active = bank.filter((q) => q.active).length;
-  $('b-summary').textContent = `${$('b-item').value}：使用中 ${active} 題${bank.length > active ? `，已停用 ${bank.length - active} 題` : ''}，SOP ${[...new Set(bank.map((q) => q.sop_version).filter(Boolean))].join('、')}。要修改請直接改「SOP題庫_填充題版」，30 分鐘內自動同步。`;
-  $('b-table').innerHTML = '<tr><th>編號</th><th>題目</th><th>答案</th><th>可接受答案</th><th>重要度</th><th>必考</th><th>SOP 項次</th><th>答錯回饋</th></tr>' +
-    rows.map((q) => {
-      const ans = q.qtype === '填充' ? String(q.answer).split('｜').join('、') : `(${q.answer}) ${(q.options || [])[Number(q.answer) - 1] ?? ''}`;
-      const stem = esc(q.stem) + (q.qtype !== '填充' ? '<br><span class="mute">' + (q.options || []).map((o, i) => `(${i + 1}) ${esc(o)}`).join('　') + '</span>' : '');
-      const tags = `<span class="tag ${q.importance === '高' ? 'bad' : q.importance === '中' ? 'warn' : ''}">${esc(q.importance || '')}</span>${q.must ? '<span class="tag ok">必考</span>' : ''}`;
-      return `<tr${q.active ? '' : ' style="opacity:.5"'}><td><b class="m-only">第 ${q.qno} 題 </b><span class="d-only">${q.qno}</span><span class="m-only">${tags}</span>${q.active ? '' : '<span class="tag">停用</span>'}</td>
-        <td>${stem}</td>
-        <td><span class="m-only mute">答案：</span><b>${esc(ans)}</b>${q.accepted ? `<div class="m-only mute" style="font-size:13px">可接受：${esc(q.accepted)}</div>` : ''}
-          <details class="m-only"><summary>顯示 SOP 條文</summary><div class="mute" style="font-size:14px">項次 ${esc(q.sop_clause || '')}　${esc(q.feedback || '')}</div></details></td>
-        <td class="hide-m">${esc(q.accepted || '')}</td><td class="hide-m">${esc(q.importance || '')}</td><td class="hide-m">${q.must ? '✓' : ''}</td><td class="hide-m">${esc(q.sop_clause || '')}</td><td class="mute hide-m">${esc(q.feedback || '')}</td></tr>`;
-    }).join('');
+  const on = bank.filter((q) => q.active).length;
+  $('b-sum').textContent = `使用中 ${on} 題${bank.length > on ? `，已停用 ${bank.length - on} 題` : ''}，SOP ${[...new Set(bank.map((q) => q.sop_version).filter(Boolean))].join('、')}。修改題目請改試算表「SOP題庫_填充題版」，30 分鐘內自動同步。`;
+  if (!rows.length) { $('b-list').innerHTML = empty(k ? '找不到符合的題目。' : '這個工項沒有題目。'); return; }
+  $('b-list').innerHTML = table([['題目', 'nl'], ['答案', ''], ['重要度', 'half'], ['SOP 條文', 'nl']], rows.map((q) => {
+    const opt = (q.options || []).map((o, i) => `(${i + 1}) ${esc(o)}`).join('　');
+    const ans = q.qtype === '填充' ? slots(q.answer) : `(${q.answer}) ${(q.options || [])[Number(q.answer) - 1] ?? ''}`;
+    return { cls: q.active ? '' : 'off', cells: [
+      `<b>第 ${q.qno} 題</b>${q.active ? '' : ' <span class="tag">停用</span>'}<br>${esc(q.stem)}${q.qtype !== '填充' && opt ? `<br><span class="mute">${opt}</span>` : ''}`,
+      `<b>${esc(ans)}</b>${q.accepted ? `<br><span class="mute">可接受：${esc(q.accepted)}</span>` : ''}`,
+      `${esc(q.importance || '')}${q.must ? `${q.importance ? '，' : ''}必考` : ''}`,
+      q.sop_clause || q.feedback ? `<details><summary>看條文</summary><p>${q.sop_clause ? `項次 ${esc(q.sop_clause)}<br>` : ''}${esc(q.feedback || '')}</p></details>` : ''] };
+  }));
 }
 
 // ---------- 下載 Excel ----------
@@ -162,14 +308,14 @@ function loadExcelJS() {
   });
 }
 $('dl-open').onclick = () => {
-  const names = [...$('b-item').options].map((o) => o.value);
-  $('dl-items').innerHTML = names.map((n) => `<label style="margin:0;color:var(--ink);font-size:15px"><input type="checkbox" value="${esc(n)}" ${n === $('b-item').value ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  if (!itemNames) return;
+  $('dl-items').innerHTML = itemNames.map((n) => `<label class="check"><input type="checkbox" value="${esc(n)}" ${n === $('b-item').value ? 'checked' : ''}> ${esc(n)}</label>`).join('');
   $('dl-all').checked = false; $('dl-msg').textContent = '';
-  $('dl-items').onchange = () => { const cb = [...$('dl-items').querySelectorAll('input')]; $('dl-all').checked = cb.every((c) => c.checked); };
-  $('dl-panel').classList.remove('hidden');
+  $('dl-items').onchange = () => { $('dl-all').checked = $$('input', $('dl-items')).every((c) => c.checked); };
+  $('dl-panel').hidden = false;
 };
-$('dl-all').onchange = () => $('dl-items').querySelectorAll('input').forEach((c) => c.checked = $('dl-all').checked);
-$('dl-cancel').onclick = () => $('dl-panel').classList.add('hidden');
+$('dl-all').onchange = () => $$('input', $('dl-items')).forEach((c) => { c.checked = $('dl-all').checked; });
+$('dl-cancel').onclick = () => { $('dl-panel').hidden = true; };
 $('dl-go').onclick = async () => {
   const picked = [...$('dl-items').querySelectorAll('input:checked')].map((c) => c.value);
   if (!picked.length) { $('dl-msg').textContent = '請至少勾選一個工項'; return; }
@@ -205,116 +351,17 @@ $('dl-go').onclick = async () => {
   finally { $('dl-go').disabled = false; }
 };
 
-// ---------- 題目答對率 ----------
-async function loadStatsItems() {
-  if (!$('s-item').options.length) {
-    const items = await rpc('quiz_work_items');
-    $('s-item').innerHTML = items.map((w) => `<option>${esc(w.name)}</option>`).join('');
-    $('s-item').onchange = loadStats;
-  }
-  loadStats();
-}
-async function loadStats() {
-  const rows = await rpc('admin_question_stats', { p_work_item: $('s-item').value });
-  $('s-table').innerHTML = rows.length ? '<tr><th>題號</th><th>題目</th><th>答案</th><th>作答數</th><th>答對率</th><th>錯</th><th>待複核</th></tr>' +
-    rows.map((r) => `<tr><td>${r.qno}</td><td>${esc(r.stem)}</td><td>${esc(String(r.answer).split('｜').join('、'))}</td><td>${r.attempts}</td><td><b class="${r.rate < 50 ? 'bad' : r.rate < 80 ? 'warn' : 'ok'}">${r.rate}%</b></td><td>${r.wrong}</td><td>${r.pending}</td></tr>`).join('')
-    : '<tr><td class="mute">這個工項還沒有人作答。</td></tr>';
-}
-
-// ---------- 待複核 ----------
-async function refreshPendingCount() {
-  const rows = await rpc('admin_pending');
-  $('pending-n').textContent = rows.length ? `(${rows.length})` : '';
-  return rows;
-}
-async function loadPending() {
-  const rows = await refreshPendingCount();
-  $('p-table').innerHTML = rows.length ? '<tr><th>交卷時間</th><th>姓名</th><th>工項</th><th>題目</th><th>標準答案</th><th>作答</th><th>判定</th></tr>' +
-    rows.map((r) => `<tr><td>${fmt(r.submitted_at)}</td><td>${esc(r.unit)}<br>${esc(r.staff_name)}</td><td>${esc(r.work_item)}</td><td>${esc(r.stem)}</td><td><b>${esc(String(r.answer).split('｜').join('、'))}</b></td><td class="warn"><b>${esc(givenText(r.given))}</b></td>
-      <td style="white-space:nowrap"><button class="small" data-id="${r.answer_id}" data-ok="1">判對</button> <button class="small ghost" data-id="${r.answer_id}" data-ok="0">判錯</button></td></tr>`).join('')
-    : '<tr><td class="mute">目前沒有待複核的作答。</td></tr>';
-  $('p-table').querySelectorAll('button').forEach((b) => b.onclick = async () => {
-    b.disabled = true;
-    await rpc('admin_review', { p_answer_id: Number(b.dataset.id), p_correct: b.dataset.ok === '1' });
-    b.closest('tr').remove();
-    refreshPendingCount(); loadAttempts();
+// ---------- 資料同步 ----------
+function loadSync() {
+  return load('sync', () => rpc('admin_sync_status'), (rows) => {
+    $('sync').innerHTML = rows.length ? table([['資料', 'nl'], ['最後同步', ''], ['內容', '']], rows.map((r) => {
+      const x = r.result || {};
+      return { cells: [`<b>${esc(r.kind)}</b>`, fmt(r.at), esc(r.kind === '題庫' ? `${x.work_items} 個工項、${x.questions} 題` : `通訊錄 ${x.staff} 人、人資異動 ${x.hr_events} 筆、可作答 ${x.active_people} 人`)] };
+    })) : '<p class="warn">尚未收到任何同步，請確認 Apps Script 已執行 setup。</p>';
   });
 }
 
-// ---------- 主管帳號 ----------
-function inviteMail(email) {
-  const link = `${location.origin}${location.pathname}?invite=${encodeURIComponent(email)}`;
-  const su = '晨禎 SOP 線上測驗：主管後台帳號邀請';
-  const body = `您好，\n\n邀請您使用「晨禎 SOP 線上測驗」主管後台，可查看同仁測驗成績、題庫與答對率。\n\n請在 3 天內完成帳號設定：\n1. 開啟以下連結（Email 已自動帶入）：\n${link}\n2. 輸入您自訂的密碼（至少 8 碼）\n3. 按「受邀第一次使用」，完成後即可登入\n\n之後登入請使用：${location.origin}${location.pathname}\n邀請逾期或忘記密碼，請回覆此信重新開通。`;
-  return { gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`,
-           mailto: `mailto:${email}?subject=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`, body };
-}
-function sendInvite(email) {
-  const m = inviteMail(email);
-  window.open(m.gmail, '_blank');
-  $('m-err').innerHTML = `<span class="ok">已開啟 Gmail 邀請信草稿，請確認後按寄出。</span> 沒有跳出來？<a href="${esc(m.gmail)}" target="_blank">開啟 Gmail</a>｜<a href="${esc(m.mailto)}">用其他郵件程式</a>｜<a href="#" id="m-copy">複製信件內容</a>`;
-  $('m-copy').onclick = (e) => { e.preventDefault(); navigator.clipboard.writeText(m.body); e.target.textContent = '已複製'; };
-}
-async function loadMgr() {
-  const rows = await rpc('admin_managers');
-  $('m-table').innerHTML = '<tr><th>Email</th><th>身分</th><th>狀態</th><th>邀請期限</th><th>邀請人</th><th></th></tr>' +
-    rows.map((r) => {
-      const btns = [];
-      if (r.role !== 'admin') {
-        if (r.status === '等待對方設定密碼') btns.push(`<button class="small" data-send="${esc(r.email)}">寄邀請信</button>`);
-        if (r.status === '邀請已過期') btns.push(`<button class="small" data-re="${esc(r.email)}">重新邀請</button>`);
-        if (r.status === '已啟用') btns.push(`<button class="small ghost" data-reset="${esc(r.email)}">重設密碼</button>`);
-        btns.push(`<button class="small ghost" data-rm="${esc(r.email)}">移除</button>`);
-      }
-      return `<tr><td>${esc(r.email)}</td><td>${r.role === 'admin' ? '管理員' : '主管'}</td><td class="${r.status === '已啟用' ? 'ok' : r.status === '邀請已過期' ? 'bad' : 'warn'}">${esc(r.status)}</td><td>${r.invite_until && r.status !== '已啟用' ? fmt(r.invite_until) : ''}</td><td>${esc(r.added_by || '')}</td><td style="white-space:nowrap">${btns.join(' ')}</td></tr>`;
-    }).join('');
-  const act = (sel, fn) => $('m-table').querySelectorAll(sel).forEach((b) => b.onclick = async () => {
-    b.disabled = true;
-    let r;
-    try { r = await fn(b); } catch (e) { $('m-err').textContent = e.message; }
-    if (r !== 'skip') loadMgr();
-  });
-  act('button[data-send]', async (b) => sendInvite(b.dataset.send));
-  act('button[data-re]', async (b) => { await rpc('admin_manager_invite', { p_email: b.dataset.re }); sendInvite(b.dataset.re); });
-  act('button[data-rm]', async (b) => { await rpc('admin_manager_remove', { p_email: b.dataset.rm }); });
-  act('button[data-reset]', async (b) => {
-    if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.disabled = false; b.textContent = '確定重設？'; return 'skip'; }
-    await rpc('admin_manager_reset', { p_email: b.dataset.reset }); sendInvite(b.dataset.reset);
-  });
-}
-$('m-add').onclick = async () => {
-  $('m-err').textContent = '';
-  const email = $('m-email').value.trim().toLowerCase();
-  try { await rpc('admin_manager_invite', { p_email: email }); $('m-email').value = ''; await loadMgr(); sendInvite(email); }
-  catch (e) { $('m-err').textContent = e.message; }
-};
-
-// ---------- 名單待確認 ----------
-async function loadHr() {
-  const rows = await rpc('admin_hr_unmatched');
-  $('h-table').innerHTML = rows.length ? '<tr><th>類別</th><th>生效日</th><th>結束日</th><th>HR 記錄部門</th><th>姓名</th><th>通訊錄部門</th><th></th></tr>' +
-    rows.map((r, i) => `<tr><td>${esc(r.kind)}</td><td>${r.effective_date ?? ''}</td><td>${r.end_date ?? ''}</td><td>${esc(r.hr_dept)}</td><td>${esc(r.name)}</td><td>${esc(r.roster_dept)}</td><td>${isAdmin ? `<button class="small" data-i="${i}">是同一人</button>` : ''}</td></tr>`).join('')
-    : '<tr><td class="mute">沒有需要確認的人員。</td></tr>';
-  $('h-table').querySelectorAll('button').forEach((b) => b.onclick = async () => {
-    const r = rows[Number(b.dataset.i)];
-    b.disabled = true;
-    await rpc('admin_hr_confirm', { p_name: r.name, p_hr_dept: r.hr_dept, p_roster_dept: r.roster_dept });
-    loadHr();
-  });
-}
-
-// ---------- 同步狀態 ----------
-async function loadSync() {
-  const rows = await rpc('admin_sync_status');
-  $('sync-status').innerHTML = rows.length ? rows.map((r) => {
-    const x = r.result || {};
-    const detail = r.kind === '題庫' ? `${x.work_items} 個工項、${x.questions} 題` : `通訊錄 ${x.staff} 人、HR 異動 ${x.hr_events} 筆、可作答 ${x.active_people} 人`;
-    return `<div><b>${esc(r.kind)}</b>：最後同步 ${fmt(r.at)}（${detail}）</div>`;
-  }).join('') + '<div style="margin-top:6px">試算表沒有變動時不會重新同步，所以時間不一定是最近 30 分鐘內。</div>'
-    : '<span class="warn">尚未收到任何同步，請確認 Apps Script 已執行 setup。</span>';
-}
-
-// ---------- 匯入 ----------
+// ---------- 手動匯入（限管理員） ----------
 async function readBook(input) {
   if (!XLSX) XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
   const buf = await input.files[0].arrayBuffer();
@@ -327,7 +374,7 @@ const serialToDate = (v) => {
   const d = XLSX.SSF.parse_date_code(Number(v));
   return `${d.y}/${String(d.m).padStart(2, '0')}/${String(d.d).padStart(2, '0')}`;
 };
-const impMsg = (html) => $('imp-msg').innerHTML = html;
+const impMsg = (text, ok = false) => msg('imp-msg', text, ok);
 
 $('file-q').onchange = async (e) => {
   try {
@@ -338,8 +385,8 @@ $('file-q').onchange = async (e) => {
       .map((n) => ({ name: n.trim(), rows: rowsOf(wb.Sheets[n]).filter((r) => r[0] && r[5]) }));
     if (!sheets.length) throw new Error('這個檔案看起來不是題庫（找不到「題目」欄）。');
     const r = await rpc('admin_upload_questions', { p_sheets: sheets });
-    impMsg(`<span class="ok">題庫已匯入：${r.work_items} 個工項、${r.questions} 題。</span>`);
-  } catch (err) { impMsg(`<span class="bad">匯入失敗：${esc(err.message)}</span>`); }
+    impMsg(`題庫已匯入：${r.work_items} 個工項、${r.questions} 題。`, true);
+  } catch (err) { impMsg(`匯入失敗：${err.message}`); }
   e.target.value = '';
 };
 $('file-s').onchange = async (e) => {
@@ -352,16 +399,67 @@ $('file-s').onchange = async (e) => {
     const hr = XLSX.utils.sheet_to_json(wb.Sheets['HR異動記錄'], { header: 1, raw: true, defval: '' }).slice(1).filter((r) => r[6])
       .map((r) => r.map((v, i) => ([0, 3, 4].includes(i) && typeof v === 'number' ? serialToDate(v) : String(v))));
     const r = await rpc('admin_upload_roster', { p_staff: staff, p_hr: hr });
-    impMsg(`<span class="ok">名單已匯入：通訊錄 ${r.staff} 人、HR 異動 ${r.hr_events} 筆；目前可作答 ${r.active_people} 人。</span>`);
-  } catch (err) { impMsg(`<span class="bad">匯入失敗：${esc(err.message)}</span>`); }
+    impMsg(`名單已匯入：通訊錄 ${r.staff} 人、HR 異動 ${r.hr_events} 筆；目前可作答 ${r.active_people} 人。`, true);
+  } catch (err) { impMsg(`匯入失敗：${err.message}`); }
   e.target.value = '';
 };
 
+// ---------- 主管帳號（限管理員） ----------
+function inviteMail(email) {
+  const link = `${location.origin}${location.pathname}?invite=${encodeURIComponent(email)}`;
+  const su = '晨禎 SOP 線上測驗：主管後台帳號邀請';
+  const body = `您好，\n\n邀請您使用「晨禎 SOP 線上測驗」主管後台，可查看同仁測驗成績、題庫與答對率。\n\n請在 3 天內完成帳號設定：\n1. 開啟以下連結（Email 已自動帶入）：\n${link}\n2. 輸入您自訂的密碼（至少 8 碼）\n3. 按「受邀第一次使用」，完成後即可登入\n\n之後登入請使用：${location.origin}${location.pathname}\n邀請逾期或忘記密碼，請回覆此信重新開通。`;
+  return { gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`,
+           mailto: `mailto:${email}?subject=${encodeURIComponent(su)}&body=${encodeURIComponent(body)}`, body };
+}
+function sendInvite(email) {
+  const m = inviteMail(email);
+  window.open(m.gmail, '_blank');
+  $('m-msg').classList.add('ok');
+  $('m-msg').innerHTML = `已開啟 Gmail 邀請信草稿，請確認後按寄出。沒有跳出來？<a class="link" href="${esc(m.gmail)}" target="_blank" rel="noopener">開啟 Gmail</a>、<a class="link" href="${esc(m.mailto)}">用其他郵件程式</a>、<button type="button" class="link" id="m-copy">複製信件內容</button>`;
+  $('m-copy').onclick = async () => { try { await navigator.clipboard.writeText(m.body); $('m-copy').textContent = '已複製'; } catch { $('m-copy').textContent = '無法複製，請改用上面的連結'; } };
+}
+function loadMgr() {
+  if (!isAdmin) return undefined;
+  return load('m-list', () => rpc('admin_managers'), (rows) => {
+    $('m-list').innerHTML = table([['Email', 'nl'], ['身分', 'half'], ['狀態', 'half'], ['邀請人', ''], ['處理', 'n nl']], rows.map((r) => {
+      const st = r.status, b = [], btn = (act, t, c = '') => b.push(`<button type="button" class="btn sm ${c}" data-act="${act}" data-e="${esc(r.email)}">${t}</button>`);
+      if (r.role !== 'admin') {
+        if (st === '等待對方設定密碼') btn('send', '寄邀請信');
+        if (st === '邀請已過期') btn('again', '重新邀請');
+        if (st === '已啟用') btn('reset', '重設密碼');
+        btn('remove', '移除', 'danger');
+      }
+      return { cells: [`<b>${esc(r.email)}</b>`, r.role === 'admin' ? '管理員' : '主管', `<span class="${st === '已啟用' ? 'ok' : st === '邀請已過期' ? 'bad' : 'warn'}">${esc(st)}</span>${r.invite_until && st !== '已啟用' ? `<br><span class="mute">期限 ${fmt(r.invite_until)}</span>` : ''}`, esc(r.added_by || ''), b.length ? `<div class="judge">${b.join('')}</div>` : ''] };
+    }));
+    $$('button[data-act]', $('m-list')).forEach((b) => { b.onclick = () => manage(b.dataset.act, b.dataset.e, b); });
+  });
+}
+async function manage(act, email, b) {
+  if (act === 'send') return sendInvite(email);
+  if (act === 'remove' && !(await ask(`移除 ${email}？`, '移除後對方立即無法看到成績與題庫，要恢復需重新邀請。', '移除帳號'))) return;
+  if (act === 'reset' && !(await ask(`重設 ${email} 的密碼？`, '會刪除對方目前的帳號並重新寄邀請，對方須在 3 天內重新設定密碼。', '重設密碼'))) return;
+  b.disabled = true; msg('m-msg', '');
+  try {
+    await rpc({ again: 'admin_manager_invite', reset: 'admin_manager_reset', remove: 'admin_manager_remove' }[act], { p_email: email });
+    if (act === 'remove') msg('m-msg', `已移除 ${email}。`, true); else sendInvite(email);
+  } catch (e) { msg('m-msg', e.message); }
+  loadMgr();
+}
+$('m-form').onsubmit = async (e) => {
+  e.preventDefault(); msg('m-msg', '');
+  const email = $('m-email').value.trim().toLowerCase();
+  if (!email) return msg('m-msg', '請輸入新主管的 Email');
+  try { await rpc('admin_manager_invite', { p_email: email }); $('m-email').value = ''; loadMgr(); sendInvite(email); }
+  catch (err) { msg('m-msg', err.message); }
+};
+
+// ---------- 啟動 ----------
 const inv = new URLSearchParams(location.search).get('invite');
 if (inv) {
   $('email').value = inv;
-  $('login-err').innerHTML = '<span class="ok">歡迎！請輸入您自訂的密碼（至少 8 碼），再按「受邀第一次使用」。</span>';
-  $('btn-signup').classList.remove('ghost');
+  msg('login-msg', '歡迎。請輸入自訂密碼（至少 8 碼），再按「受邀第一次使用」。', true);
+  $('btn-signup').classList.add('primary'); $('btn-login').classList.remove('primary');
   $('pw').setAttribute('autocomplete', 'new-password');
 }
 boot();

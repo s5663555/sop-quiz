@@ -3,113 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>晨禎 SOP 測驗｜主管後台</title>
-<link rel="stylesheet" href="style.css?v=8">
-<style>main{max-width:1100px}</style>
+<title>SOP 測驗主管後台｜晨禎營造</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/chenzhen-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="base.css?v=10">
+<link rel="stylesheet" href="admin.css?v=10">
 </head>
 <body>
-<header><h1><span class="d-only">SOP 測驗主管後台</span><span class="m-only">SOP 後台</span></h1>
-  <div class="row hdr-right"><a class="hdr-link" href="./" style="color:#fff">測驗主頁</a>
-    <button class="hdr-link hidden" id="acct-btn" style="background:transparent">帳號 ▾</button>
-    <div class="acct" id="acct"><span class="who" id="who"></span><button class="small ghost hidden" id="chpw-open">修改密碼</button><button class="small ghost hidden" id="logout">登出</button></div>
-  </div></header>
+<header class="hd">
+  <img class="hd-logo" src="assets/chenzhen-logo.svg" alt="晨禎營造" width="229" height="32">
+  <span class="hd-name">主管後台</span>
+  <nav class="nav" id="nav" aria-label="主選單" hidden>
+    <button type="button" data-p="todo">待處理<span class="count" id="todo-n" hidden></span></button>
+    <button type="button" data-p="score">成績</button>
+    <button type="button" data-p="set">題庫與設定</button>
+  </nav>
+  <div class="acct" id="acct" hidden>
+    <button type="button" class="link" id="acct-btn" aria-expanded="false" aria-controls="acct-menu">帳號</button>
+    <div class="acct-menu" id="acct-menu" hidden>
+      <p class="mute" id="who"></p>
+      <a class="link" href="./">測驗主頁</a>
+      <button type="button" class="link" id="chpw-open">修改密碼</button>
+      <button type="button" class="link" id="logout">登出</button>
+    </div>
+  </div>
+  <a class="link hd-home" id="home" href="./">測驗主頁</a>
+</header>
+
 <main>
-  <section id="login" class="card" style="max-width:420px">
-    <h2>主管登入</h2>
-    <label for="email">Email</label><input type="email" id="email" autocomplete="username">
-    <label for="pw">密碼</label><input type="password" id="pw" autocomplete="current-password">
-    <div class="row" style="margin-top:12px"><button id="btn-login">登入</button><button class="ghost" id="btn-forgot">忘記密碼</button><button class="ghost" id="btn-signup">受邀第一次使用</button></div>
-    <p class="mute">僅限主管名單內的帳號。受邀的新主管請在 3 天內輸入受邀 Email 與自訂密碼（至少 8 碼），按「受邀第一次使用」。忘記密碼時輸入 Email 後按「忘記密碼」，系統會寄重設連結到信箱。</p>
-    <div class="err" id="login-err"></div>
-  </section>
+  <!-- 登入 -->
+  <form id="login" class="box" novalidate>
+    <h1>主管登入</h1>
+    <div><label for="email">Email</label><input type="email" id="email" autocomplete="username"></div>
+    <div><label for="pw">密碼</label><input type="password" id="pw" autocomplete="current-password"></div>
+    <p class="msg" id="login-msg" role="alert"></p>
+    <button type="submit" class="btn primary" id="btn-login">登入</button>
+    <button type="button" class="btn" id="btn-signup">受邀第一次使用</button>
+    <button type="button" class="link" id="btn-forgot">忘記密碼</button>
+    <p class="mute">僅限主管名單內的帳號。受邀的新主管請在 3 天內輸入受邀 Email 與自訂密碼（至少 8 碼），按「受邀第一次使用」。</p>
+  </form>
 
-  <section id="chpw" class="card hidden" style="max-width:420px">
-    <h2 id="chpw-title">修改密碼</h2>
-    <label for="pw1">新密碼（至少 8 碼）</label><input type="password" id="pw1" autocomplete="new-password">
-    <label for="pw2">再輸入一次</label><input type="password" id="pw2" autocomplete="new-password">
-    <div class="row" style="margin-top:12px"><button id="chpw-save">儲存新密碼</button><button class="ghost" id="chpw-cancel">取消</button></div>
-    <div class="err" id="chpw-err"></div>
-  </section>
+  <form id="chpw" class="box" novalidate hidden>
+    <h1 id="chpw-title">修改密碼</h1>
+    <div><label for="pw1">新密碼（至少 8 碼）</label><input type="password" id="pw1" autocomplete="new-password"></div>
+    <div><label for="pw2">再輸入一次</label><input type="password" id="pw2" autocomplete="new-password"></div>
+    <p class="msg" id="chpw-msg" role="alert"></p>
+    <button type="submit" class="btn primary">儲存新密碼</button>
+    <button type="button" class="btn" id="chpw-cancel">取消</button>
+  </form>
 
-  <section id="app" class="hidden">
-    <div class="tabs" id="tabs">
-      <button data-t="t-attempts" class="on">成績紀錄</button>
-      <button data-t="t-bank">題庫</button>
-      <button data-t="t-stats"><span class="d-only">題目答對率</span><span class="m-only">答對率</span></button>
-      <button data-t="t-pending">待複核 <span id="pending-n"></span></button>
-      <button data-t="t-import"><span class="d-only">資料同步</span><span class="m-only">同步</span></button>
-      <button data-t="t-hr"><span class="d-only">名單待確認</span><span class="m-only">待確認</span></button>
-      <button data-t="t-mgr" class="admin-only hidden"><span class="d-only">主管帳號</span><span class="m-only">帳號管理</span></button>
-    </div>
+  <div id="app" hidden>
+    <!-- 1. 待處理 -->
+    <section class="page" data-p="todo" hidden>
+      <h1 tabindex="-1">待處理</h1>
+      <section class="block">
+        <div><h2 id="p-title">作答待複核</h2><p class="mute">和標準答案相近但不完全相同。判定後，成績會自動重算。</p></div>
+        <div id="p-list"></div>
+      </section>
+      <section class="block" id="hr">
+        <div><h2 id="h-title">名單待確認</h2><p class="mute" id="h-note"></p></div>
+        <div id="h-list"></div>
+      </section>
+    </section>
 
-    <div id="t-attempts" class="card tab">
-      <div class="row">
-        <div><label>起日</label><input type="date" id="f-from"></div>
-        <div><label>迄日</label><input type="date" id="f-to"></div>
-        <div style="flex:1;min-width:140px"><label>工項</label><select id="f-item"><option value="">全部</option></select></div>
-        <div style="flex:1;min-width:140px"><label>工地／部門</label><select id="f-unit"><option value="">全部</option></select></div>
-        <div style="align-self:flex-end" class="row"><button id="f-go">查詢</button><button class="ghost" id="f-csv">下載 CSV</button></div>
+    <!-- 2. 成績 -->
+    <section class="page" data-p="score" hidden>
+      <h1 tabindex="-1">成績</h1>
+      <div class="tabs" data-tabs="score"><button type="button" data-t="rec">成績紀錄</button><button type="button" data-t="rate">題目答對率</button></div>
+      <div data-tab="rec">
+        <div id="rec">
+          <div class="focus" id="a-sum"></div>
+          <details class="filter" id="filter"><summary id="filter-sum">篩選</summary>
+            <div class="fields">
+              <div><label for="f-from">起日</label><input type="date" id="f-from"></div>
+              <div><label for="f-to">迄日</label><input type="date" id="f-to"></div>
+              <div><label for="f-item">工項</label><select id="f-item"><option value="">全部</option></select></div>
+              <div><label for="f-unit">工地／部門</label><select id="f-unit"><option value="">全部</option></select></div>
+              <button type="button" class="btn" id="f-csv">下載 CSV</button>
+            </div>
+          </details>
+          <div id="a-list"></div>
+        </div>
+        <div id="detail" hidden></div>
       </div>
-      <p class="mute" id="a-summary"></p>
-      <div class="scroll"><table id="a-table"></table></div>
-      <div id="a-detail"></div>
-    </div>
-
-    <div id="t-bank" class="card tab hidden">
-      <div class="row">
-        <div style="flex:1;min-width:160px"><label>工項</label><select id="b-item"></select></div>
-        <div style="flex:2;min-width:200px"><label>搜尋題目或答案</label><input type="text" id="b-q" placeholder="輸入關鍵字"></div>
+      <div data-tab="rate" hidden>
+        <div class="fields"><div class="grow"><h2>最多人答錯的題目排在最前面</h2><p class="mute">答對率低，代表同仁普遍不熟，或題目需要調整。</p></div><div><label for="s-item">工項</label><select id="s-item"></select></div></div>
+        <div id="s-list"></div>
       </div>
-      <div class="row" style="margin-top:10px"><button class="ghost" id="dl-open">下載 Excel</button></div>
-      <div id="dl-panel" class="hidden" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#f8fafc">
-        <div class="row" style="justify-content:space-between"><b>選擇要下載的工項</b><label style="margin:0;color:var(--ink)"><input type="checkbox" id="dl-all"> 全選</label></div>
-        <div id="dl-items" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;margin:10px 0"></div>
-        <div class="row"><button id="dl-go">下載</button><button class="ghost" id="dl-cancel">取消</button><span class="mute" id="dl-msg"></span></div>
+    </section>
+
+    <!-- 3. 題庫與設定 -->
+    <section class="page" data-p="set" hidden>
+      <h1 tabindex="-1">題庫與設定</h1>
+      <div class="tabs" data-tabs="set"><button type="button" data-t="bank">題庫</button><button type="button" data-t="sync">資料同步</button><button type="button" data-t="mgr" class="admin-only" hidden>主管帳號</button></div>
+      <div data-tab="bank">
+        <div class="fields">
+          <div><label for="b-item">工項</label><select id="b-item"></select></div>
+          <div class="grow"><label for="b-q">搜尋題目或答案</label><input type="text" id="b-q" placeholder="輸入關鍵字" autocomplete="off"></div>
+          <button type="button" class="btn" id="dl-open">下載 Excel</button>
+        </div>
+        <div id="dl-panel" class="panel" hidden>
+          <div class="panel-h"><h2>選擇要下載的工項</h2><label class="check"><input type="checkbox" id="dl-all"> 全選</label></div>
+          <div id="dl-items" class="checks"></div>
+          <div class="acts"><button type="button" class="btn primary" id="dl-go">下載勾選的工項</button><button type="button" class="btn" id="dl-cancel">取消</button><span class="mute" id="dl-msg" role="status"></span></div>
+        </div>
+        <p class="mute" id="b-sum"></p>
+        <div id="b-list"></div>
       </div>
-      <p class="mute" id="b-summary">題庫內容來自「SOP題庫_填充題版」，要修改請直接改試算表，30 分鐘內會自動同步。</p>
-      <div class="scroll"><table id="b-table" class="nolabel"></table></div>
-    </div>
-
-    <div id="t-stats" class="card tab hidden">
-      <div class="row"><div style="flex:1"><label>工項</label><select id="s-item"></select></div></div>
-      <p class="mute">依答對率由低到高排列，答對率低的題目代表同仁普遍不熟，或題目本身需要調整。</p>
-      <div class="scroll"><table id="s-table"></table></div>
-    </div>
-
-    <div id="t-pending" class="card tab hidden">
-      <p class="mute">系統判斷「與標準答案相近但不完全相同」的作答。判對後該次成績會自動重算。</p>
-      <div class="scroll"><table id="p-table"></table></div>
-    </div>
-
-    <div id="t-import" class="card tab hidden">
-      <h2>自動同步狀態</h2>
-      <p class="mute">「SOP題庫_填充題版」與「新人報到追蹤系統」由 Google Apps Script 每 30 分鐘檢查一次，有變動才同步。</p>
-      <div id="sync-status" class="mute">載入中…</div>
-      <div class="admin-only hidden">
-      <h2 style="margin-top:20px">手動匯入（備用）</h2>
-      <p class="mute">自動同步故障時才需要用。</p>
-      <h2>匯入題庫</h2>
-      <p class="mute">在 Google 試算表「SOP題庫_填充題版」選「檔案 → 下載 → Microsoft Excel (.xlsx)」，再選擇該檔案上傳。有題目的分頁會開放測驗；空白分頁不開放。試算表刪掉的題目會停用，但保留歷史作答。</p>
-      <input type="file" id="file-q" accept=".xlsx">
-      <h2 style="margin-top:20px">匯入人員名單</h2>
-      <p class="mute">在「新人報到追蹤系統」試算表同樣下載成 .xlsx 上傳，系統讀取「通訊錄快取」與「HR異動記錄」兩個分頁。離職生效後、留停期間的人員不會出現在作答名單，歷史成績保留。</p>
-      <input type="file" id="file-s" accept=".xlsx">
-      <div id="imp-msg" style="margin-top:12px"></div>
+      <div data-tab="sync" hidden>
+        <p class="mute">「SOP題庫_填充題版」與「新人報到追蹤系統」由 Google Apps Script 每 30 分鐘檢查一次，有變動才同步，所以時間不一定是最近 30 分鐘內。</p>
+        <div id="sync"></div>
+        <details class="admin-only manual" hidden><summary>手動匯入（自動同步故障時才需要用）</summary>
+          <div class="block"><h2>匯入題庫</h2><p class="mute">在試算表「SOP題庫_填充題版」選「檔案 → 下載 → Microsoft Excel (.xlsx)」，再選擇該檔案。有題目的分頁會開放測驗；試算表刪掉的題目會停用，但保留歷史作答。</p><label for="file-q">題庫檔案（.xlsx）</label><input type="file" id="file-q" accept=".xlsx"></div>
+          <div class="block"><h2>匯入人員名單</h2><p class="mute">「新人報到追蹤系統」同樣下載成 .xlsx，系統讀取「通訊錄快取」與「HR異動記錄」兩個分頁。離職生效後、留停期間的人員不會出現在作答名單，歷史成績保留。</p><label for="file-s">名單檔案（.xlsx）</label><input type="file" id="file-s" accept=".xlsx"></div>
+          <p class="msg" id="imp-msg" role="status"></p>
+        </details>
       </div>
-    </div>
-
-    <div id="t-hr" class="card tab hidden">
-      <p class="mute">HR 異動記錄中有此姓名、但部門和通訊錄對不上的人，系統不會自動停用。確認是同一人後按「是同一人」，系統就會依 HR 記錄停用，之後同步也會保留這個確認。</p>
-      <div class="scroll"><table id="h-table"></table></div>
-    </div>
-    <div id="t-mgr" class="card tab hidden">
-      <p class="mute">新增主管：輸入對方 Email 按「邀請」，系統會開好 Gmail 邀請信草稿，確認後按寄出。對方須在 3 天內點信中連結、自訂密碼完成設定，沒有人會知道對方的密碼。對方忘記密碼時按「重設密碼」，會刪除舊帳號並重新寄邀請。移除後對方即無法看到資料。</p>
-      <div class="row"><div style="flex:1;min-width:220px"><input type="email" id="m-email" placeholder="新主管 Email"></div><button id="m-add">邀請</button></div>
-      <div class="err" id="m-err"></div>
-      <div class="scroll" style="margin-top:12px"><table id="m-table"></table></div>
-    </div>
-  </section>
+      <div data-tab="mgr" hidden>
+        <form class="fields" id="m-form" novalidate><div class="grow"><label for="m-email">新主管 Email</label><input type="email" id="m-email" autocomplete="off"></div><button type="submit" class="btn primary">邀請主管</button></form>
+        <p class="mute">邀請後會開啟 Gmail 邀請信草稿，由你確認後寄出。對方須在 3 天內點信中連結、自訂密碼，沒有人會知道對方的密碼。</p>
+        <p class="msg" id="m-msg" role="status"></p>
+        <div id="m-list"></div>
+      </div>
+    </section>
+  </div>
 </main>
-<script type="module" src="admin.js?v=8"></script>
+
+<dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t"></h2><p id="ask-m"></p><div class="acts"><button type="button" class="btn" id="ask-no">取消</button><button type="button" class="btn danger" id="ask-ok"></button></div></dialog>
+<script type="module" src="admin.js?v=10"></script>
 </body>
 </html>

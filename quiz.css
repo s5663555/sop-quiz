@@ -1,32 +1,6 @@
-/* 作答頁樣式。色彩、間距取自「晨禎營造設計系統」；後台仍使用 style.css */
-:root{
-  --brand-blue:#006cb7;--brand-blue-dark:#00538d;--brand-blue-tint:#e6f0f8;--brand-teal-dark:#00717d;
-  --ink:#2b2b2e;--brand-grey:#68676c;--line:#d5d7d9;--surface:#fff;--surface-muted:#efefef;
-  --danger:#b42318;--danger-tint:#fbeae8;--warning:#8a5300;--warning-tint:#fdf1dc;
-}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--surface);color:var(--ink);font:16px/28px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
-h1,h2,h3,p{margin:0}
-h1{font-size:28px;line-height:40px}
-h2{font-size:22px;line-height:32px}
-h1:focus,h2:focus{outline:0}
-a,.link{color:var(--brand-blue)}
-button,input{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--brand-blue);outline-offset:2px}
-.mute{color:var(--brand-grey);font-size:14px;line-height:22px}
-.err{color:var(--danger);font-weight:700}
-.err:empty{display:none}
-.link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;text-decoration:underline;cursor:pointer;text-align:left}
-.foot-link{font-size:14px;margin-top:24px}
-.foot-link a{display:inline-flex;align-items:center;min-height:44px}
-
+/* 作答頁專用樣式，共用部分在 base.css */
 /* 頁首 */
-.hd{display:flex;align-items:center;gap:16px;min-height:64px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface)}
-.hd-logo{height:28px;width:auto;display:block}
 .hd-title{font-size:18px;line-height:28px;display:none}
-.hd-act{margin-left:auto;font-size:14px;line-height:20px;text-align:right}
 body[data-view=map] .hd-logo,body[data-view=seg] .hd-logo,body[data-view=confirm] .hd-logo,body[data-view=result] .hd-logo{display:none}
 body[data-view=map] .hd-title,body[data-view=seg] .hd-title,body[data-view=confirm] .hd-title,body[data-view=result] .hd-title{display:block}
 
@@ -38,30 +12,20 @@ body[data-view=map] [data-for~=map],body[data-view=seg] [data-for~=seg]{display:
 body[data-view=map] .exam-seg,body[data-view=seg] .exam-map{display:none}
 .narrow>*+*{margin-top:16px}
 
-/* 欄位與按鈕 */
-label{display:block;margin-bottom:8px;font-size:14px;line-height:20px;font-weight:700}
-input[type=text]{width:100%;min-height:52px;padding:0 12px;border:1px solid var(--brand-grey);border-radius:2px;background:var(--surface);font-size:18px}
-.btn{min-height:52px;padding:0 20px;border:1px solid var(--brand-grey);border-radius:2px;background:var(--surface);font-weight:700;line-height:24px;cursor:pointer}
-@media (hover:hover){.btn:hover{background:var(--surface-muted)}}
-.btn.primary{background:var(--brand-blue);border-color:var(--brand-blue);color:#fff}
-@media (hover:hover){.btn.primary:hover{background:var(--brand-blue-dark)}}
-.btn:disabled,.btn.primary:disabled{background:var(--surface-muted);border-color:var(--line);color:var(--brand-grey);cursor:default}
+/* 底部按鈕列 */
 .bar{position:sticky;bottom:0;z-index:2;display:flex;gap:12px;margin:16px -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
 .bar .btn{flex:1 1 0}
 .bar .btn.primary:not(:only-child){flex-grow:2}
-.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:16px}
-.tabs button{flex:1 1 0;min-height:48px;padding:0 8px;border:0;border-bottom:4px solid transparent;background:none;cursor:pointer}
-.tabs button[aria-pressed=true]{border-color:var(--brand-blue);color:var(--brand-blue);font-weight:700}
 
 /* 清單列 */
 .row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 12px;width:100%;min-height:60px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer}
 .row b{line-height:24px}
-@media (hover:hover){.row:hover b{color:var(--brand-blue)}}
+@media (hover:hover){.row:hover b{color:var(--link)}}
 .row span{font-size:14px;line-height:20px;color:var(--brand-grey);font-variant-numeric:tabular-nums}
 .row .go{color:var(--brand-blue-dark)}
 .row .done{color:var(--brand-teal-dark)}
 .row i{flex:1 0 100%;height:4px;margin-top:8px;background:var(--surface-muted)}
-.row i u{display:block;height:4px;background:var(--brand-blue)}
+.row i u{display:block;height:4px;background:var(--link)}
 .rows .mute{padding:16px 0}
 .sub{margin-top:16px;font-size:14px;line-height:20px;color:var(--brand-grey)}
 
@@ -69,13 +33,13 @@ input[type=text]{width:100%;min-height:52px;padding:0 12px;border:1px solid var(
 .resume{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:16px;margin-bottom:24px;background:var(--brand-blue);color:#fff}
 .resume h2{font-size:22px}
 .resume p{font-size:14px;line-height:20px}
-.resume .btn{flex:1 1 200px;border-color:#fff;color:var(--brand-blue-dark)}
+.resume .btn{flex:1 1 200px;border-color:#fff;background:#fff;color:#00538d}
 .resume .btn:focus-visible{outline-color:#fff}
 .items-head{display:grid;gap:12px}
 
 /* 題號 */
 .nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.num{min-height:44px;padding:0;border:1px solid var(--brand-grey);border-radius:2px;background:var(--surface);font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;cursor:pointer}
+.num{min-height:44px;padding:0;border:1px solid var(--control);border-radius:2px;background:var(--surface);font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;cursor:pointer}
 .num.ok{background:var(--brand-blue-tint);border-color:var(--brand-blue-tint);color:var(--brand-blue-dark)}
 .num.on{background:var(--brand-blue);border-color:var(--brand-blue);color:#fff;font-weight:700}
 .num.right{border-color:var(--line);color:var(--brand-grey)}
@@ -93,22 +57,25 @@ input[type=text]{width:100%;min-height:52px;padding:0 12px;border:1px solid var(
 .seg-top{position:sticky;top:0;z-index:2;margin:-16px -16px 0;padding:12px 16px 8px;border-bottom:1px solid var(--line);background:var(--surface)}
 .seg-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px;margin-bottom:8px}
 .seg-head h2{font-size:18px;line-height:28px}
+#kb-hide{display:none;font-size:14px}
+@media (pointer:coarse) and (max-width:899px){
+  .seg-head{align-content:center;min-height:50px}
+  body.typing #kb-hide{display:inline-flex}
+  body.typing #seg-note{display:none}
+}
 .strip{grid-template-columns:repeat(10,minmax(0,1fr))}
 .q{display:grid;grid-template-columns:40px minmax(0,1fr);padding:12px 0;border-bottom:1px solid var(--line);scroll-margin:130px 0 90px}
 .q>b{line-height:48px;color:var(--brand-blue-dark)}
 .stem{line-height:48px;overflow-wrap:anywhere}
 .stem.choice{line-height:28px;padding-top:10px}
-.stem input[type=text]{display:inline-block;width:6.5em;max-width:100%;min-height:44px;margin:0 6px;padding:0 8px;border:0;border-bottom:2px solid var(--brand-blue);border-radius:0;background:var(--brand-blue-tint);text-align:center;vertical-align:middle}
+.stem input[type=text]{display:inline-block;width:6.5em;max-width:100%;min-height:44px;margin:0 6px;padding:0 8px;border:0;border-bottom:2px solid var(--link);border-radius:0;background:var(--brand-blue-tint);text-align:center;vertical-align:middle}
 .opt{display:flex;gap:12px;align-items:center;min-height:48px;margin:0;font-size:16px;line-height:24px;font-weight:400;cursor:pointer}
-.opt input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--brand-blue)}
+.opt input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--link)}
 
 /* 成績 */
 .score{font-size:56px;line-height:64px;font-variant-numeric:tabular-nums}
 .score small{font-size:20px;font-weight:400}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.tag{display:inline-block;padding:1px 8px;border-radius:2px;background:var(--surface-muted);font-size:13px;line-height:20px;font-weight:700;white-space:nowrap}
-.tag.wrong{background:var(--danger-tint);color:var(--danger)}
-.tag.pending{background:var(--warning-tint);color:var(--warning)}
 .rs{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .rs>b{flex:none}
 .rs .nums{display:flex;flex-wrap:wrap;justify-content:flex-end}
