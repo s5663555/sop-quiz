@@ -1,4 +1,4 @@
-import { rpc } from './api.js?v=10';
+import { rpc } from './api.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -234,7 +234,7 @@ function drawMap() {
 function drawStrip() {
   const s = exam.segs[exam.seg], n = s.filter((q) => filled(q, exam.ans)).length;
   $('strip').innerHTML = s.map((q) => num(q, filled(q, exam.ans) ? 'ok' : '', filled(q, exam.ans) ? '已答' : '未答')).join('');
-  $('seg-note').textContent = `${exam.segs.length > 1 ? '本段' : ''}已答 ${n} / ${s.length}，${canSave ? '答案自動保存在這台裝置' : '這台裝置無法保存，請一次完成'}`;
+  $('seg-note').textContent = `已答 ${n} / ${s.length}${canSave ? '' : '，這台裝置無法保存，請一次完成'}`;
   mark();
 }
 // 標出目前作答的題號
@@ -250,8 +250,8 @@ function jump(e) {
 function focusQ(q) {
   const el = $('q-' + q.id); if (!el) return;
   exam.cur = q.id; mark();
-  el.scrollIntoView({ block: 'start' });
-  (el.querySelector('input:checked') || el.querySelector('input'))?.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'start', behavior: 'instant' });
+  (el.querySelector('input:checked') || el.querySelector('input'))?.focus(); // 由瀏覽器確保作答格不被鍵盤擋住
 }
 function openMap(mode = 'push') {
   if (wide.matches) return openSeg(exam.seg, { history: mode }); // 電腦版題號與題目並排，不需要單獨的題號畫面
@@ -301,14 +301,10 @@ $('questions').addEventListener('keydown', (e) => {
   e.preventDefault();
   const boxes = [...$('questions').querySelectorAll('input')], next = boxes[boxes.indexOf(e.target) + 1];
   if (!next) return $('seg-next').focus();
-  next.focus({ preventScroll: true });
-  // 只捲動需要的距離，讓下一格落在題號列下方、鍵盤上方
-  const r = next.getBoundingClientRect(), v = window.visualViewport, strip = $('strip').offsetParent ? document.querySelector('.seg-top').getBoundingClientRect().bottom : 0;
-  const top = strip + 12, low = (v ? v.offsetTop + v.height : innerHeight) - 60;
-  if (r.top < top || r.bottom > low) window.scrollBy({ top: r.top - top - 40, behavior: 'instant' });
+  next.focus();
 });
 
-// 手機鍵盤：點題目文字或空白處就收起，也可以按「收起鍵盤」
+// 手機鍵盤：點題目文字或空白處就收起
 const isText = (el) => el?.matches?.('input[type=text]');
 const hideKeyboard = () => { if (isText(document.activeElement)) document.activeElement.blur(); };
 let down = null;
@@ -317,18 +313,10 @@ document.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'mouse' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) return;
   if (!e.target.closest('input,button,a,label')) hideKeyboard();
 });
-$('kb-hide').onclick = hideKeyboard;
 document.addEventListener('focusin', (e) => document.body.classList.toggle('typing', isText(e.target)));
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
-// 按題號換題時不要先失焦，鍵盤和「收起鍵盤」才不會閃一下
+// 按題號換題時不要先失焦，鍵盤才不會先收再開
 $('strip').addEventListener('mousedown', (e) => { if (isText(document.activeElement)) e.preventDefault(); });
-// iPhone 打開鍵盤會把整頁往上推，題號列要跟著可見範圍走，不然「收起鍵盤」會被推出畫面
-const vv = window.visualViewport;
-function followView() {
-  const y = vv.scale < 1.05 ? Math.max(0, Math.round(vv.offsetTop)) : 0; // 使用者自己放大時不處理
-  document.documentElement.style.setProperty('--vv', `${y}px`);
-}
-if (vv) { vv.addEventListener('resize', followView); vv.addEventListener('scroll', followView); }
 
 // ---------- 4. 交卷 ----------
 function openConfirm(mode = 'push') {
