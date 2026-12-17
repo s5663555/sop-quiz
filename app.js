@@ -300,7 +300,12 @@ $('questions').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.isComposing || e.target.type !== 'text') return;
   e.preventDefault();
   const boxes = [...$('questions').querySelectorAll('input')], next = boxes[boxes.indexOf(e.target) + 1];
-  (next || $('seg-next')).focus();
+  if (!next) return $('seg-next').focus();
+  next.focus({ preventScroll: true });
+  // 只捲動需要的距離，讓下一格落在題號列下方、鍵盤上方
+  const r = next.getBoundingClientRect(), v = window.visualViewport, strip = $('strip').offsetParent ? document.querySelector('.seg-top').getBoundingClientRect().bottom : 0;
+  const top = strip + 12, low = (v ? v.offsetTop + v.height : innerHeight) - 60;
+  if (r.top < top || r.bottom > low) window.scrollBy({ top: r.top - top - 40, behavior: 'instant' });
 });
 
 // 手機鍵盤：點題目文字或空白處就收起，也可以按「收起鍵盤」
@@ -315,6 +320,15 @@ document.addEventListener('pointerup', (e) => {
 $('kb-hide').onclick = hideKeyboard;
 document.addEventListener('focusin', (e) => document.body.classList.toggle('typing', isText(e.target)));
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
+// 按題號換題時不要先失焦，鍵盤和「收起鍵盤」才不會閃一下
+$('strip').addEventListener('mousedown', (e) => { if (isText(document.activeElement)) e.preventDefault(); });
+// iPhone 打開鍵盤會把整頁往上推，題號列要跟著可見範圍走，不然「收起鍵盤」會被推出畫面
+const vv = window.visualViewport;
+function followView() {
+  const y = vv.scale < 1.05 ? Math.max(0, Math.round(vv.offsetTop)) : 0; // 使用者自己放大時不處理
+  document.documentElement.style.setProperty('--vv', `${y}px`);
+}
+if (vv) { vv.addEventListener('resize', followView); vv.addEventListener('scroll', followView); }
 
 // ---------- 4. 交卷 ----------
 function openConfirm(mode = 'push') {
