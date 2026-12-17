@@ -57,8 +57,11 @@ body[data-view=map] .exam-seg,body[data-view=seg] .exam-map{display:none}
 .seg-top{position:sticky;top:0;z-index:2;margin:-16px -16px 0;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
 .seg-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px;margin-bottom:4px}
 .seg-head h2{font-size:18px;line-height:28px}
-/* 填寫時按鈕列不要浮在題目上 */
-@media (max-width:899px){body.typing .bar{position:static}}
+/* 作答時按鈕列放在最後一題下面，不浮動：iPhone 收起鍵盤後，浮在底部的元素可能卡在畫面中間 */
+#seg-bar{position:static}
+#seg-all{min-height:44px;margin:-8px 0;font-size:14px}
+@media (max-width:899px){.seg-head h2 span{display:none}.seg-head #seg-note{margin-left:auto}}
+@media (min-width:900px){#seg-all{display:none}}
 .strip{grid-template-columns:repeat(10,minmax(0,1fr))}
 .q{display:grid;grid-template-columns:40px minmax(0,1fr);padding:12px 0;border-bottom:1px solid var(--line);scroll-margin:104px 0 90px}
 .q>b{line-height:48px;color:var(--brand-blue-dark)}

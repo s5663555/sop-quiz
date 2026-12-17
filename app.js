@@ -1,4 +1,4 @@
-import { rpc } from './api.js?v=11';
+import { rpc } from './api.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -274,12 +274,13 @@ function openSeg(i, { history: mode = 'push', to = null } = {}) {
   exam.seg = i;
   if (to) exam.cur = to.id; else if (!exam.segs[i].some((q) => q.id === exam.cur)) exam.cur = exam.segs[i][0].id;
   const many = exam.segs.length > 1, s = exam.segs[i], end = i === exam.segs.length - 1;
-  $('seg-title').textContent = many ? `第 ${i + 1} 段，第 ${s[0].no} 至 ${s.at(-1).no} 題` : `共 ${s.length} 題`;
+  $('seg-title').innerHTML = many ? `第 ${i + 1} 段<span>，第 ${s[0].no} 至 ${s.at(-1).no} 題</span>` : `共 ${s.length} 題`;
+  $('seg-all').hidden = !many;
   drawQuestions();
   $('seg-bar').innerHTML = `${many && (i || !wide.matches) ? `<button type="button" class="btn" id="seg-prev">${i ? '上一段' : '看全部題號'}</button>` : ''}<button type="button" class="btn primary" id="seg-next">${end ? '檢查並交卷' : `做第 ${i + 2} 段`}</button>`;
   if ($('seg-prev')) $('seg-prev').onclick = () => (i ? openSeg(i - 1) : openMap());
   $('seg-next').onclick = () => (end ? openConfirm() : openSeg(i + 1));
-  show('seg', { title: exam.name, act: many && !wide.matches ? ['看全部題號', () => openMap()] : leave(), history: mode });
+  show('seg', { title: exam.name, act: leave(), history: mode });
   // 換段時，題號清單只展開目前這一段
   $('map').innerHTML = '';
   drawMap(); drawStrip();
@@ -313,8 +314,7 @@ document.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'mouse' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) return;
   if (!e.target.closest('input,button,a,label')) hideKeyboard();
 });
-document.addEventListener('focusin', (e) => document.body.classList.toggle('typing', isText(e.target)));
-document.addEventListener('focusout', () => document.body.classList.remove('typing'));
+$('seg-all').onclick = () => openMap();
 // 按題號換題時不要先失焦，鍵盤才不會先收再開
 $('strip').addEventListener('mousedown', (e) => { if (isText(document.activeElement)) e.preventDefault(); });
 

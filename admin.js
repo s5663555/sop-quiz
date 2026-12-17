@@ -1,4 +1,4 @@
-import { auth, rpc } from './admin-api.js?v=11';
+import { auth, rpc } from './admin-api.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
