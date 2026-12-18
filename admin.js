@@ -1,4 +1,4 @@
-import { auth, rpc } from './admin-api.js?v=13';
+import { auth, rpc } from './admin-api.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -43,6 +43,54 @@ function ask(title, text, okText) {
     d.showModal();
   });
 }
+
+// 可搜尋的選單：保留原本的 select 當資料來源，外觀換成按鈕加面板，電腦版一次看到全部選項
+const norm = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, '').replace(/臺/g, '台');
+function picker(id, hint) {
+  const sel = $(id), label = document.querySelector(`label[for="${id}"]`), box = document.createElement('div');
+  box.className = 'pick';
+  box.innerHTML = `<button type="button" class="pick-btn" id="${id}-btn" aria-expanded="false"></button><div class="pick-panel" hidden><input type="text" placeholder="${hint}" aria-label="${hint}" autocomplete="off"><div class="pick-list"></div></div>`;
+  sel.after(box); sel.hidden = true;
+  const [btn, panel] = box.children, [q, list] = panel.children;
+  label.htmlFor = btn.id; label.id = `${id}-label`; btn.setAttribute('aria-labelledby', `${label.id} ${btn.id}`);
+  const sync = () => { btn.textContent = sel.selectedOptions[0]?.textContent || ''; };
+  const draw = () => {
+    const k = norm(q.value), all = [...sel.options], byName = all.filter((o) => norm(o.textContent).includes(k));
+    const rows = k ? [...byName, ...all.filter((o) => !byName.includes(o) && aliases[o.value]?.some((a) => norm(a).includes(k)))] : all;
+    list.innerHTML = rows.map((o) => `<button type="button" data-v="${esc(o.value)}" ${o.selected ? 'aria-current="true"' : ''}>${esc(o.textContent)}</button>`).join('') || empty('找不到符合的項目。');
+  };
+  const open = (on) => {
+    panel.hidden = !on; btn.setAttribute('aria-expanded', on);
+    if (!on) return;
+    q.value = ''; draw();
+    panel.classList.remove('end');
+    if (panel.getBoundingClientRect().right > document.documentElement.clientWidth - 16) panel.classList.add('end');
+    // 手機不自動叫出鍵盤，先看到選項
+    if (wide.matches) q.focus(); else list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  };
+  btn.onclick = () => open(panel.hidden);
+  q.oninput = draw;
+  list.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const changed = sel.value !== b.dataset.v;
+    sel.value = b.dataset.v; open(false); btn.focus();
+    if (changed) sel.dispatchEvent(new Event('change'));
+  };
+  box.onkeydown = (e) => {
+    if (e.isComposing) return;
+    const all = [...list.querySelectorAll('button')], at = all.indexOf(document.activeElement);
+    if (e.key === 'Escape' && !panel.hidden) { open(false); btn.focus(); }
+    else if (e.key === 'Enter' && e.target === q) { e.preventDefault(); if (q.value.trim()) all[0]?.click(); }
+    else if (!panel.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const to = at + (e.key === 'ArrowDown' ? 1 : -1); (to < 0 ? q : all[Math.min(to, all.length - 1)])?.focus(); }
+  };
+  document.addEventListener('pointerdown', (e) => { if (!box.contains(e.target) && !panel.hidden) open(false); });
+  box.addEventListener('focusout', (e) => { if (e.relatedTarget && !box.contains(e.relatedTarget) && !panel.hidden) open(false); });
+  sel.addEventListener('change', sync);
+  new MutationObserver(sync).observe(sel, { childList: true });
+  sync();
+}
+for (const id of ['b-item', 's-item', 'f-item']) picker(id, '輸入名稱或俗稱');
+picker('f-unit', '輸入工地或部門');
 
 // ---------- 登入 ----------
 const here = () => location.origin + location.pathname;
@@ -99,7 +147,7 @@ async function boot() {
     if (!(await rpc('is_manager'))) { await auth.signOut(); return msg('login-msg', '這個帳號不在主管名單內。'); }
     isAdmin = (await rpc('my_role')) === 'admin';
     if (recovering) return;
-    $('who').textContent = `${data.session.user.email}（${isAdmin ? '管理員' : '主管'}）`;
+    $('who').innerHTML = `<b title="${esc(data.session.user.email)}">${esc(data.session.user.email)}</b>${isAdmin ? '管理員' : '主管'}`;
     $$('.admin-only').forEach((el) => { el.hidden = !isAdmin; });
     $('login').hidden = true; $('home').hidden = true;
     $('acct').hidden = false; $('app').hidden = false; $('nav').hidden = false;
@@ -200,6 +248,7 @@ function loadAttempts() {
   return load('a-list', () => rpc('admin_attempts', { p_from: $('f-from').value || null, p_to: $('f-to').value || null }), (rows) => {
     attempts = rows;
     const opts = (id, vals) => { const cur = $(id).value; $(id).innerHTML = '<option value="">全部</option>' + [...new Set(vals)].sort().map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join(''); };
+    getItems().catch(() => {}); // 別名只影響搜尋，取不到時仍可用正式名稱
     opts('f-item', attempts.map((a) => a.work_item)); opts('f-unit', attempts.map((a) => a.unit));
     renderAttempts();
   });
@@ -258,10 +307,14 @@ function showDetail(a) {
 
 // ---------- 題目答對率 ----------
 let itemNames = null;
+const aliases = {}; // 工項別名，選工項時也能用俗稱找
+async function getItems() {
+  if (!itemNames) { const rows = await rpc('quiz_work_items'); for (const w of rows) aliases[w.name] = w.aliases || []; itemNames = rows.map((w) => w.name); }
+}
 async function loadItems(sel, then) {
   const box = sel === 's-item' ? 's-list' : 'b-list';
   if ($(sel).options.length) return then();
-  return load(box, async () => { itemNames ||= (await rpc('quiz_work_items')).map((w) => w.name); }, () => {
+  return load(box, getItems, () => {
     $(sel).innerHTML = itemNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     $(sel).onchange = then;
     then();

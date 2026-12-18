@@ -1,4 +1,4 @@
-import { rpc } from './api.js?v=13';
+import { rpc } from './api.js?v=14';
 
 window.quizStarted = true; // 給 index.html 判斷主程式是否載入成功
 const $ = (id) => document.getElementById(id);
