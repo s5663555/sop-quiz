@@ -1,4 +1,4 @@
-import { auth, rpc } from './admin-api.js?v=14';
+import { auth, rpc } from './admin-api.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -49,9 +49,9 @@ const norm = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s/
 function picker(id, hint) {
   const sel = $(id), label = document.querySelector(`label[for="${id}"]`), box = document.createElement('div');
   box.className = 'pick';
-  box.innerHTML = `<button type="button" class="pick-btn" id="${id}-btn" aria-expanded="false"></button><div class="pick-panel" hidden><input type="text" placeholder="${hint}" aria-label="${hint}" autocomplete="off"><div class="pick-list"></div></div>`;
+  box.innerHTML = `<button type="button" class="pick-btn" id="${id}-btn" aria-expanded="false"></button><div class="pick-panel" hidden><div class="pick-find"><input type="text" placeholder="${hint}" aria-label="${hint}" autocomplete="off"></div><div class="pick-list"></div></div>`;
   sel.after(box); sel.hidden = true;
-  const [btn, panel] = box.children, [q, list] = panel.children;
+  const [btn, panel] = box.children, q = panel.querySelector('input'), list = panel.lastElementChild;
   label.htmlFor = btn.id; label.id = `${id}-label`; btn.setAttribute('aria-labelledby', `${label.id} ${btn.id}`);
   const sync = () => { btn.textContent = sel.selectedOptions[0]?.textContent || ''; };
   const draw = () => {
@@ -63,7 +63,11 @@ function picker(id, hint) {
     panel.hidden = !on; btn.setAttribute('aria-expanded', on);
     if (!on) return;
     q.value = ''; draw();
-    panel.classList.remove('end');
+    panel.classList.remove('end'); panel.style.maxHeight = '';
+    panel.classList.toggle('many', sel.options.length > 30); // 選項多時排四欄
+    // 高度不超出畫面；下方空間太小時仍保留可用的高度
+    const room = innerHeight - panel.getBoundingClientRect().top - 16 - (wide.matches ? 0 : $('nav').offsetHeight);
+    panel.style.maxHeight = `${Math.max(room, 280)}px`;
     if (panel.getBoundingClientRect().right > document.documentElement.clientWidth - 16) panel.classList.add('end');
     // 手機不自動叫出鍵盤，先看到選項
     if (wide.matches) q.focus(); else list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
