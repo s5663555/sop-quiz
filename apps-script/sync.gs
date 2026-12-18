@@ -20,12 +20,13 @@ function setup() {
   ScriptApp.newTrigger('syncAll').timeBased().everyMinutes(CONFIG.EVERY_MINUTES).create();
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('SYNC_SECRET')) throw new Error('請先在「專案設定 → 指令碼屬性」新增 SYNC_SECRET');
-  props.deleteProperty('hash_questions'); props.deleteProperty('hash_roster'); // 強制第一次完整同步
+  props.deleteProperty('hash_questions'); props.deleteProperty('hash_roster'); props.deleteProperty('hash_aliases'); // 強制第一次完整同步
   syncAll();
 }
 
 function syncAll() {
   syncQuestions();
+  syncAliases();
   syncRoster();
   keepAlive_();
 }
@@ -52,6 +53,14 @@ function syncQuestions() {
     return { name: sh.getName().trim(), rows };
   }).filter(Boolean);
   pushIfChanged_('questions', 'sync_questions', { p_sheets: sheets });
+}
+
+// 「工項別名」工作表：A 欄工項、B 欄別名（頓號分隔），供作答頁搜尋
+function syncAliases() {
+  const sh = SpreadsheetApp.openById(CONFIG.QUESTION_SHEET_ID).getSheetByName('工項別名');
+  if (!sh) return;
+  const rows = sh.getDataRange().getDisplayValues().slice(1).filter((r) => String(r[0]).trim()).map((r) => [r[0], r[1]]);
+  pushIfChanged_('aliases', 'sync_aliases', { p_rows: rows });
 }
 
 function syncRoster() {

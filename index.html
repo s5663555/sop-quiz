@@ -6,9 +6,9 @@
 <title>SOP 線上測驗｜晨禎營造</title>
 <link rel="icon" href="assets/chenzhen-mark.svg" type="image/svg+xml">
 <meta name="color-scheme" content="light dark">
-<script src="theme.js?v=12"></script>
-<link rel="stylesheet" href="base.css?v=12">
-<link rel="stylesheet" href="quiz.css?v=12">
+<script src="theme.js?v=13"></script>
+<link rel="stylesheet" href="base.css?v=13">
+<link rel="stylesheet" href="quiz.css?v=13">
 </head>
 <body data-view="loading">
 <header class="hd">
@@ -18,7 +18,8 @@
 </header>
 
 <main id="main">
-  <section class="view" data-for="loading"><p class="mute" role="status">載入中…</p></section>
+  <section class="view" data-for="loading"><p class="mute" role="status" id="ld-msg">正在啟動 SOP 測驗…</p>
+    <div id="ld-fail" hidden><h1>暫時無法載入測驗</h1><p>請確認網路連線，或稍後再試。</p><button type="button" class="btn primary" onclick="location.reload()">重新載入</button></div></section>
 
   <!-- 1. 找到名字 -->
   <section class="view narrow" data-for="who">
@@ -30,15 +31,19 @@
       <button type="button" class="link" id="use-unit">改用工地或部門找</button>
     </div>
     <div id="by-unit" hidden>
-      <div class="tabs" id="area-tabs"></div>
       <div id="unit-pick">
-        <label for="unit-q" id="unit-label">工地</label>
-        <input type="text" id="unit-q" placeholder="輸入名稱可縮小範圍" autocomplete="off">
+        <label for="unit-q">工地或部門</label>
+        <input type="text" id="unit-q" placeholder="輸入名稱的其中幾個字" autocomplete="off">
+        <div class="tabs" id="area-tabs"></div>
       </div>
+      <button type="button" class="link" id="unit-back" hidden>重新選工地或部門</button>
       <div id="unit-list" class="rows" aria-live="polite"></div>
       <button type="button" class="link" id="use-name">改用姓名找</button>
     </div>
-    <p class="mute">下次開啟會記住你。名單依公司通訊錄，找不到自己的名字請洽工務主管。</p>
+    <div class="who-foot">
+      <label class="check"><input type="checkbox" id="shared"><span>共用裝置，不要記住我</span></label>
+      <p class="mute">名單依公司通訊錄，找不到自己的名字請洽工務主管。</p>
+    </div>
     <p class="foot-link"><a href="admin.html">主管後台</a></p>
   </section>
 
@@ -47,7 +52,7 @@
     <div id="resume"></div>
     <div class="items-head">
       <h1 tabindex="-1">我的測驗</h1>
-      <div class="items-find"><label for="item-q">找工項</label><input type="text" id="item-q" placeholder="輸入工項名稱，例如「模板」" autocomplete="off"></div>
+      <div class="items-find"><label for="item-q">找工項</label><input type="text" id="item-q" placeholder="輸入名稱或俗稱，例如「鋼構」" autocomplete="off"></div>
     </div>
     <div id="items"></div>
     <p class="foot-link"><a href="admin.html">主管後台</a></p>
@@ -101,6 +106,11 @@
     <div class="bar"><button type="button" class="btn primary" id="er-retry">重新載入</button></div>
   </section>
 </main>
-<script type="module" src="app.js?v=12"></script>
+<script>
+// 主程式沒載入成功時，也要能看到原因並重試
+function bootFail() { if (window.quizStarted) return; document.getElementById('ld-msg').hidden = true; document.getElementById('ld-fail').hidden = false; }
+setTimeout(bootFail, 15000);
+</script>
+<script type="module" src="app.js?v=13" onerror="bootFail()"></script>
 </body>
 </html>

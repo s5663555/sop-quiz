@@ -1,5 +1,6 @@
-import { rpc } from './api.js?v=12';
+import { rpc } from './api.js?v=13';
 
+window.quizStarted = true; // 給 index.html 判斷主程式是否載入成功
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BLANK = /[（(][\s　]*[)）]/;
@@ -24,6 +25,11 @@ const doneKey = () => `sopquiz.done.${me.id}`;
 // 題目內容若在同步後改過，舊答案就不再帶入
 const sign = (q) => { let h = 0; for (const c of q.stem + JSON.stringify(q.options || [])) h = (h * 31 + c.codePointAt(0)) | 0; return h; };
 const filled = (q, ans) => ans[q.id].every((v) => v);
+// 一題的作答狀態：[樣式, 說明]。多格題要每格都填才算已答
+const state = (q) => (filled(q, exam.ans) ? ['ok', '已答'] : exam.ans[q.id].some((v) => v) ? ['part', '還有空格'] : ['', '未答']);
+const newId = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+// 搜尋時不分大小寫、全形半形、空白與「臺／台」
+const norm = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, '').replace(/臺/g, '台');
 
 function saveDraft() {
   const a = {}; let n = 0;
@@ -31,7 +37,7 @@ function saveDraft() {
     if (exam.ans[q.id].some((v) => v)) a[q.id] = [sign(q), exam.ans[q.id]];
     if (filled(q, exam.ans)) n++;
   }
-  if (Object.keys(a).length) store.set(draftKey(exam.name), { at: Date.now(), n, total: exam.questions.length, cur: exam.cur, a });
+  if (Object.keys(a).length) store.set(draftKey(exam.name), { at: Date.now(), n, total: exam.questions.length, cur: exam.cur, sid: exam.sid, a });
   else store.del(draftKey(exam.name));
 }
 
@@ -60,16 +66,20 @@ window.onpopstate = (e) => {
   if (s.view === 'result' && result) return openResult('none');
   openItems(['items', undefined].includes(s.view) ? 'none' : 'replace');
 };
+function loading(text, opt) { $('ld-msg').textContent = text; show('loading', opt); }
 function openError(e, retry) {
-  $('er-msg').textContent = e.plain ? e.message : `無法連線到測驗系統，請檢查網路後再試。（${e.message}）`;
+  $('er-msg').textContent = e.plain ? e.message : `暫時無法載入，請確認網路連線，或稍後再試。（${e.message}）`;
   $('er-retry').onclick = retry;
   show('error', { history: 'replace' });
 }
 
 // ---------- 1. 找到名字 ----------
 let units = null, area = '外業';
+// 共用裝置：記在這台裝置上，勾一次就一直有效
+const isShared = () => store.get('sopquiz.shared') === true;
+$('shared').onchange = (e) => { if (e.target.checked) { store.set('sopquiz.shared', true); store.del('sopquiz.me'); } else store.del('sopquiz.shared'); };
 function openWho(mode = 'push') {
-  $('name-q').value = ''; $('name-list').innerHTML = '';
+  $('name-q').value = ''; $('name-list').innerHTML = ''; $('shared').checked = isShared();
   pickBy('name');
   show('who', { history: mode, act: me ? ['返回', () => openItems()] : null });
 }
@@ -85,7 +95,8 @@ function peopleRows(box, people, unitOf) {
   box.querySelectorAll('button').forEach((b) => b.onclick = () => {
     const p = people[Number(b.dataset.i)];
     me = { id: Number(p.id), name: p.name, ...unitOf(p) };
-    store.set('sopquiz.me', me);
+    if (!isShared()) store.set('sopquiz.me', me);
+    result = null; itemsY = 0; $('item-q').value = ''; // 不帶入前一人的畫面
     openItems();
   });
 }
@@ -108,7 +119,7 @@ function searchName() {
 
 async function loadUnits() {
   const n = ++seq;
-  $('unit-q').value = ''; $('unit-pick').hidden = false;
+  $('unit-q').value = ''; $('unit-pick').hidden = false; $('unit-back').hidden = true;
   $('unit-list').innerHTML = '<p class="mute">載入中…</p>';
   try {
     units ||= await rpc('quiz_units');
@@ -123,43 +134,46 @@ function drawUnits() {
   const areas = [...new Set(units.map((u) => u.area))];
   if (!areas.includes(area)) area = areas[0];
   $('area-tabs').innerHTML = areas.map((a) => `<button type="button" data-a="${esc(a)}" aria-pressed="${a === area}">${esc(a === '外業' ? '外業（工地）' : a === '內業' ? '內業（部門）' : a || '其他')}</button>`).join('');
-  $('area-tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { seq++; area = b.dataset.a; $('unit-q').value = ''; $('unit-pick').hidden = false; drawUnits(); });
-  $('unit-label').textContent = area === '內業' ? '部門' : '工地';
-  const k = $('unit-q').value.trim(), list = units.filter((u) => u.area === area && (!k || u.unit.includes(k)));
-  $('unit-list').innerHTML = list.map((u, i) => `<button type="button" class="row" data-i="${i}"><b>${esc(u.unit)}</b><span>${u.people} 人</span></button>`).join('') || '<p class="mute">找不到符合的名稱。</p>';
-  $('unit-list').querySelectorAll('button').forEach((b) => b.onclick = () => loadPeople(list[Number(b.dataset.i)].unit));
+  $('area-tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { area = b.dataset.a; drawUnits(); });
+  // 有輸入關鍵字時，工地與部門一起找
+  const k = norm($('unit-q').value), list = units.filter((u) => (k ? norm(u.unit).includes(k) : u.area === area));
+  $('area-tabs').hidden = !!k;
+  $('unit-list').innerHTML = list.map((u, i) => `<button type="button" class="row" data-i="${i}"><b>${esc(u.unit)}</b><span>${k && u.area ? `${esc(u.area)}，` : ''}${u.people} 人</span></button>`).join('') || '<p class="mute">找不到符合的工地或部門。</p>';
+  $('unit-list').querySelectorAll('button').forEach((b) => b.onclick = () => loadPeople(list[Number(b.dataset.i)]));
 }
 $('unit-q').oninput = () => { if (units) drawUnits(); };
-async function loadPeople(unit) {
-  const n = ++seq, where = { unit, area };
-  $('unit-pick').hidden = true;
+$('unit-back').onclick = () => { seq++; $('unit-pick').hidden = false; $('unit-back').hidden = true; drawUnits(); };
+async function loadPeople(u) {
+  const n = ++seq, where = { unit: u.unit, area: u.area };
+  $('unit-pick').hidden = true; $('unit-back').hidden = false;
   $('unit-list').innerHTML = '<p class="mute">載入中…</p>';
   try {
-    const people = await rpc('quiz_people', { p_unit: unit });
+    const people = await rpc('quiz_people', { p_unit: u.unit });
     if (n === seq) peopleRows($('unit-list'), people, () => where);
   } catch (err) {
     if (n !== seq) return;
     $('unit-list').innerHTML = `<p class="err">名單載入失敗。（${esc(err.message)}）</p><button type="button" class="btn">重新載入</button>`;
-    $('unit-list').querySelector('button').onclick = () => loadPeople(unit);
+    $('unit-list').querySelector('button').onclick = () => loadPeople(u);
   }
 }
 
 // ---------- 2. 選工項 ----------
+let itemsY = 0; // 回到清單時停在原來的位置
 async function openItems(mode = 'push') {
-  const t = ++token;
+  const t = ++token, back = itemsY;
   exam = null;
-  $('item-q').value = '';
   if (!items) {
-    show('loading', { history: mode });
+    loading('正在取得你的測驗資料…', { history: mode });
     try { items = await rpc('quiz_work_items'); } catch (e) { if (t === token) openError(e, () => openItems('replace')); return; }
     if (t !== token) return;
     mode = 'replace';
   }
   drawItems();
   show('items', { history: mode, act: [`${me.name}，換人`, () => openWho()] });
+  if (back) window.scrollTo({ top: back, behavior: 'instant' });
 }
 function drawItems() {
-  const k = $('item-q').value.trim(), done = store.get(doneKey()) || {};
+  const k = norm($('item-q').value), done = store.get(doneKey()) || {};
   const all = items.map((w) => ({ ...w, draft: store.get(draftKey(w.name)), done: done[w.name] }));
   const half = all.filter((w) => w.draft).sort((a, b) => b.draft.at - a.draft.at);
   const last = half[0];
@@ -169,11 +183,13 @@ function drawItems() {
     const st = w.draft ? ['go', `已答 ${w.draft.n} / ${w.questions}`] : w.done ? ['done', w.done.pending ? '已交卷，待複核' : `已交卷 ${w.done.score} 分`] : ['', `${w.questions} 題`];
     return `<button type="button" class="row" data-n="${esc(w.name)}"><b>${esc(w.name)}</b><span class="${st[0]}">${st[1]}</span>${w.draft ? `<i><u style="width:${Math.round(w.draft.n * 100 / w.questions)}%"></u></i>` : ''}</button>`;
   };
-  const list = all.filter((w) => !k || w.name.includes(k));
-  $('items').innerHTML = `<p class="sub">共 ${items.length} 個工項</p>` + (list.map(row).join('') || '<p class="mute none">找不到符合的工項。</p>');
+  // 正式名稱符合的排前面，再列別名符合的（別名在題庫試算表「工項別名」維護）
+  const byName = all.filter((w) => norm(w.name).includes(k));
+  const list = k ? [...byName, ...all.filter((w) => !byName.includes(w) && w.aliases?.some((a) => norm(a).includes(k)))] : all;
+  $('items').innerHTML = `<p class="sub">共 ${items.length} 個工項</p>` + (list.map(row).join('') || '<p class="mute none">找不到符合的工項，請換個名稱試試。</p>');
   $('items').querySelectorAll('.row').forEach((b) => b.onclick = () => startExam(b.dataset.n));
 }
-$('item-q').oninput = drawItems;
+$('item-q').oninput = () => { itemsY = 0; drawItems(); };
 
 // ---------- 3. 作答 ----------
 function split(questions) {
@@ -185,7 +201,8 @@ function split(questions) {
 }
 async function startExam(name, resume = false) {
   const t = ++token;
-  show('loading', { title: name });
+  if (document.body.dataset.view === 'items') itemsY = window.scrollY;
+  loading(`正在載入「${name}」…`, { title: name });
   let questions;
   try { questions = await rpc('quiz_questions', { p_work_item: name }); if (!questions.length) throw Object.assign(new Error('這個工項目前沒有題目，請回上一頁選其他工項。'), { plain: true }); }
   catch (e) { if (t === token) openError(e, () => { history.replaceState({ view: 'items' }, ''); startExam(name, resume); }); return; }
@@ -196,7 +213,7 @@ async function startExam(name, resume = false) {
     const old = draft?.a?.[q.id];
     ans[q.id] = old && old[0] === sign(q) && old[1].length === q.blanks ? old[1] : Array(q.blanks).fill('');
   }
-  exam = { name, questions, segs: split(questions), ans, seg: 0, cur: draft?.cur ?? null, sent: false };
+  exam = { name, questions, segs: split(questions), ans, seg: 0, cur: draft?.cur ?? null, sent: false, sid: draft?.sid || newId() }; // sid：同一份卷重送時，資料庫只記一筆
   const next = nextBlank();
   exam.seg = next ? segOf(next) : 0;
   // 題目多才需要先看分段；接續作答時直接回到上次的位置
@@ -215,31 +232,34 @@ const num = (q, cls, label) => `<button type="button" class="num ${cls}" data-q=
 function drawMap() {
   const total = exam.questions.length, miss = missing().length;
   $('map-title').textContent = `已答 ${total - miss}，共 ${total} 題`;
-  $('map-note').textContent = wide.matches ? '藍底已答，白底未答。點題號直接跳過去。' : '點任一段展開題號，點題號直接跳過去。';
+  $('map-note').textContent = `${wide.matches ? '粗框是目前位置，' : ''}✓ 已答，△ 還有空格。點題號直接跳過去。答案存在這台裝置，換裝置不會帶過去。`;
   const opened = new Set([...$('map').querySelectorAll('.sg.open')].map((d) => Number(d.dataset.s)));
   if (!opened.size) opened.add(exam.seg);
   $('map').innerHTML = exam.segs.map((s, i) => {
     const left = s.filter((q) => !filled(q, exam.ans)), n = s.length - left.length;
     const st = !left.length ? ['ok', '已完成'] : !n ? ['', `${s.length} 題`] : left.length <= 2 ? ['miss', `缺第 ${left.map((q) => q.no).join('、')} 題`] : ['part', `已答 ${n} / ${s.length}`];
     return `<div class="sg ${opened.has(i) ? 'open' : ''} ${i === exam.seg ? 'cur' : ''}" data-s="${i}"><button type="button" class="sg-h" aria-expanded="${opened.has(i)}"><span><b>第 ${i + 1} 段</b><small>${s[0].no} 至 ${s.at(-1).no}</small></span><em class="${st[0]}">${st[1]}</em></button>
-      <div class="nums">${s.map((q) => num(q, filled(q, exam.ans) ? 'ok' : '', filled(q, exam.ans) ? '已答' : '未答')).join('')}</div></div>`;
+      <div class="nums">${s.map((q) => num(q, ...state(q))).join('')}</div></div>`;
   }).join('');
   $('map').querySelectorAll('.sg-h').forEach((b) => b.onclick = () => b.setAttribute('aria-expanded', b.parentElement.classList.toggle('open')));
   const next = nextBlank();
-  $('map-bar').innerHTML = `<button type="button" class="btn ${next ? '' : 'primary'}" id="map-send">交卷</button>${next ? `<button type="button" class="btn primary" id="map-go">${miss === total ? '開始作答' : `從第 ${next.no} 題繼續`}</button>` : ''}`;
+  $('map-bar').innerHTML = `<button type="button" class="btn ${next ? '' : 'primary'}" id="map-send">檢查並交卷</button>${next ? `<button type="button" class="btn primary" id="map-go">${miss === total ? '開始作答' : `從第 ${next.no} 題繼續`}</button>` : ''}`;
   $('map-send').onclick = () => openConfirm();
   if (next) $('map-go').onclick = () => openSeg(segOf(next), { to: next });
   mark();
 }
 function drawStrip() {
   const s = exam.segs[exam.seg], n = s.filter((q) => filled(q, exam.ans)).length;
-  $('strip').innerHTML = s.map((q) => num(q, filled(q, exam.ans) ? 'ok' : '', filled(q, exam.ans) ? '已答' : '未答')).join('');
+  $('strip').innerHTML = s.map((q) => num(q, ...state(q))).join('');
   $('seg-note').textContent = `已答 ${n} / ${s.length}${canSave ? '' : '，這台裝置無法保存，請一次完成'}`;
   mark();
 }
 // 標出目前作答的題號
 function mark() {
-  document.querySelectorAll('#map .num,#strip .num').forEach((b) => b.classList.toggle('on', document.body.dataset.view === 'seg' && b.dataset.q === String(exam.cur)));
+  document.querySelectorAll('#map .num,#strip .num').forEach((b) => {
+    const on = document.body.dataset.view === 'seg' && b.dataset.q === String(exam.cur);
+    b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
 }
 $('map').addEventListener('click', jump); $('strip').addEventListener('click', jump);
 function jump(e) {
@@ -251,7 +271,8 @@ function focusQ(q) {
   const el = $('q-' + q.id); if (!el) return;
   exam.cur = q.id; mark();
   el.scrollIntoView({ block: 'start', behavior: 'instant' });
-  (el.querySelector('input:checked') || el.querySelector('input'))?.focus(); // 由瀏覽器確保作答格不被鍵盤擋住
+  const boxes = [...el.querySelectorAll('input')];
+  (boxes.find((b) => b.checked) || boxes.find((b) => b.type === 'text' && !b.value) || boxes[0])?.focus(); // 由瀏覽器確保作答格不被鍵盤擋住
 }
 function openMap(mode = 'push') {
   if (wide.matches) return openSeg(exam.seg, { history: mode }); // 電腦版題號與題目並排，不需要單獨的題號畫面
@@ -320,16 +341,18 @@ $('strip').addEventListener('mousedown', (e) => { if (isText(document.activeElem
 
 // ---------- 4. 交卷 ----------
 function openConfirm(mode = 'push') {
-  const miss = missing(), total = exam.questions.length;
-  $('cf-title').textContent = miss.length ? `還有 ${miss.length} 題沒填` : `${total} 題都填好了`;
-  $('cf-note').textContent = `${miss.length ? '點題號回去補答。直接交卷，沒填的題目算答錯。' : ''}將以「${me.name}（${me.unit}）」交卷，交卷後不能修改。`;
-  $('cf-list').innerHTML = miss.map((q) => `<button type="button" class="row" data-q="${q.id}"><b>第 ${q.no} 題</b><span class="go">${exam.segs.length > 1 ? `第 ${segOf(q) + 1} 段，` : ''}去補答</span></button>`).join('');
+  const miss = missing(), total = exam.questions.length, part = miss.filter((q) => state(q)[0] === 'part'), first = part[0] || miss[0];
+  $('cf-title').textContent = miss.length ? `還有 ${miss.length} 題沒填完` : `${total} 題都填好了`;
+  $('cf-note').textContent = `${miss.length ? '點題號回去補答。直接交卷，沒填完的題目算答錯。' : ''}將以「${me.name}（${me.unit}）」交卷，交卷後不能修改。`;
+  const rows = (list) => list.map((q) => `<button type="button" class="row" data-q="${q.id}"><b>第 ${q.no} 題</b><span class="go">${exam.segs.length > 1 ? `第 ${segOf(q) + 1} 段，` : ''}去補答</span></button>`).join('');
+  // 填了一半的先列，最容易漏看
+  $('cf-list').innerHTML = part.length ? `<h2>還有空格 ${part.length} 題</h2>${rows(part)}${part.length < miss.length ? `<h2>未答 ${miss.length - part.length} 題</h2>${rows(miss.filter((q) => !part.includes(q)))}` : ''}` : rows(miss);
   $('cf-list').querySelectorAll('button').forEach((b) => b.onclick = () => goFill(miss.find((q) => String(q.id) === b.dataset.q)));
   $('cf-err').textContent = '';
   $('cf-bar').innerHTML = miss.length
-    ? `<button type="button" class="btn" id="cf-send">仍要交卷</button><button type="button" class="btn primary" id="cf-fix">補答第 ${miss[0].no} 題</button>`
-    : '<button type="button" class="btn primary" id="cf-send">交卷</button>';
-  if (miss.length) $('cf-fix').onclick = () => goFill(miss[0]);
+    ? `<button type="button" class="btn" id="cf-send">確認交卷</button><button type="button" class="btn primary" id="cf-fix">補答第 ${first.no} 題</button>`
+    : '<button type="button" class="btn primary" id="cf-send">確認交卷</button>';
+  if (miss.length) $('cf-fix').onclick = () => goFill(first);
   $('cf-send').onclick = send;
   show('confirm', { title: exam.name, act: ['回去作答', () => openSeg(exam.seg)], history: mode });
 }
@@ -337,9 +360,12 @@ const goFill = (q) => openSeg(segOf(q), { to: q });
 async function send() {
   const x = exam, btn = $('cf-send'), text = btn.textContent;
   document.querySelectorAll('[data-for=confirm] button,#hd-act').forEach((b) => b.disabled = true);
-  btn.textContent = '判分中…'; $('cf-err').textContent = '';
+  btn.textContent = '交卷中…'; $('cf-err').textContent = '';
+  saveDraft(); // 先把交卷編號存起來，重新整理後再交也不會多一筆
   try {
-    const res = await rpc('quiz_submit', { p_staff_id: me.id, p_unit: me.unit, p_work_item: x.name, p_answers: x.ans });
+    const res = await rpc('quiz_submit', { p_staff_id: me.id, p_unit: me.unit, p_work_item: x.name, p_answers: x.ans, p_submit_id: x.sid }, 30000);
+    // 先前其實已交卷成功（只是沒收到回應）：以資料庫收到的答案顯示
+    if (res.repeat) for (const it of res.items) if (x.ans[it.id] && Array.isArray(it.given)) x.ans[it.id] = x.ans[it.id].map((_, k) => it.given[k] ?? '');
     x.sent = true;
     store.del(draftKey(x.name));
     store.set(doneKey(), { ...(store.get(doneKey()) || {}), [x.name]: { score: res.score, pending: res.pending, at: Date.now() } });
@@ -364,7 +390,8 @@ function openResult(mode = 'push') {
   result.tab ||= wrong ? 'wrong' : res.pending ? 'pending' : 'all';
   $('res-score').innerHTML = `${esc(res.score)}<small> 分</small>`;
   $('res-tags').innerHTML = `<span class="tag wrong">答錯 ${wrong}</span><span class="tag pending">待複核 ${res.pending}</span><span class="tag">答對 ${res.correct}</span>`;
-  $('res-note').textContent = `${res.name}，共 ${res.total} 題。${res.pending ? '待複核的答案與標準答案相近，主管判對後會加分。' : ''}`;
+  $('res-note').textContent = `${res.name}，共 ${res.total} 題。${res.pending ? '待複核的答案與標準答案相近，主管判對後會加分。' : ''}${res.repeat ? '這份卷先前已交卷成功，以第一次送出的答案計分。' : ''}`;
+  $('again').textContent = isShared() ? '完成，換下一位' : '測驗其他工項';
   const worst = [...result.segs].sort((a, b) => (wide.matches ? a.i - b.i : b.bad - a.bad || a.i - b.i));
   $('res-map').innerHTML = worst.map((s) => `<div class="rs ${s.qs.every((r) => r.k === 'correct') ? 'clean' : ''}"><b>第 ${s.i + 1} 段<small>${s.bad ? `錯 ${s.bad} 題` : '待複核'}</small></b><div class="nums">${s.qs.map((r) => num(r.q, r.k === 'correct' ? 'right' : r.k, KIND[r.k])).join('')}</div></div>`).join('');
   drawResult();
@@ -397,7 +424,7 @@ $('res-map').addEventListener('click', (e) => {
   const el = $('a-' + b.dataset.q);
   el.classList.add('hit'); el.scrollIntoView({ block: 'start' });
 });
-$('again').onclick = () => openItems();
+$('again').onclick = () => { if (!isShared()) return openItems(); me = null; exam = null; result = null; openWho(); };
 
 wide.addEventListener('change', () => {
   const v = document.body.dataset.view;

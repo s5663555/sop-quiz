@@ -92,14 +92,14 @@ td summary{min-height:32px;font-size:14px}
 .a p+p{margin-top:6px;font-size:14px;line-height:22px}
 
 @media (min-width:900px){
-  .hd{padding:0 32px}
+  /* 頁首左右邊緣對齊下方內容（內容最寬 1280） */
+  .hd{padding:0 max(32px,calc((100% - 1216px)/2))}
   .hd-logo{height:32px}
   .hd-name{display:block}
   main{padding:32px 32px 64px}
-  .nav{position:static;display:flex;margin:0 auto;padding:0;border:0}
-  .nav button{min-height:64px;padding:0 24px;border-top:0;border-left:1px solid var(--control);box-shadow:inset 0 0 0 transparent;font-size:16px}
-  .nav button:last-child{border-right:1px solid var(--control)}
-  .nav button[aria-current]{border-color:var(--control);box-shadow:inset 0 -4px var(--link)}
+  .nav{position:static;display:flex;margin:0 0 0 auto;padding:0;border:0}
+  .nav button{min-height:64px;padding:0 20px;border:0;font-size:16px}
+  .nav button[aria-current]{box-shadow:inset 0 -4px var(--link)}
   .acct,.hd-home{margin-left:0}
   #home{margin-left:auto}
   .page{gap:24px}
@@ -112,5 +112,6 @@ td summary{min-height:32px;font-size:14px}
   #m-form .grow{flex:0 1 420px}
   .filter>summary{display:none}
   th,td{vertical-align:middle}
+  summary{white-space:nowrap}
   .meter{min-width:200px}
 }

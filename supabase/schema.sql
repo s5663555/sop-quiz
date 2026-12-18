@@ -547,3 +547,10 @@ grant execute on function public.admin_sync_status() to authenticated;
 -- admin_hr_unmatched 排除已結束的留停（migration hr_unmatched_only_relevant）。
 -- quiz_search_people(p_q)：依姓名關鍵字搜尋（含所屬工地，最多 20 筆），匿名可用（migration quiz_search_people）。
 -- admin_manager_reset(email)：管理員重設一般主管（刪除 auth 帳號、重開 3 天邀請）（migration manager_reset）。
+
+-- ---------- 防止重複交卷、工項別名（migration submit_once_and_item_aliases） ----------
+-- attempts.submit_id uuid（唯一）：網頁為每份卷產生一組編號。quiz_submit 多一個選填參數 p_submit_id，
+--   同一編號再次送出時回傳第一次的結果（repeat = true，items 附 given），不新增紀錄。編號與同仁或工項不符則拒絕。
+-- work_items.aliases text[]：quiz_work_items() 一併回傳，供作答頁搜尋。
+-- sync_aliases(p_secret, p_rows)：以同步金鑰驗證，p_rows = [[工項, 別名（頓號分隔）], ...]；
+--   整批取代別名，找不到的工項名稱記在 sync_log（kind「工項別名」）的 unknown，後台「資料同步」會顯示。

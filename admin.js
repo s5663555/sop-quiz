@@ -1,4 +1,4 @@
-import { auth, rpc } from './admin-api.js?v=12';
+import { auth, rpc } from './admin-api.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -356,7 +356,7 @@ function loadSync() {
   return load('sync', () => rpc('admin_sync_status'), (rows) => {
     $('sync').innerHTML = rows.length ? table([['資料', 'nl'], ['最後同步', ''], ['內容', '']], rows.map((r) => {
       const x = r.result || {};
-      return { cells: [`<b>${esc(r.kind)}</b>`, fmt(r.at), esc(r.kind === '題庫' ? `${x.work_items} 個工項、${x.questions} 題` : `通訊錄 ${x.staff} 人、人資異動 ${x.hr_events} 筆、可作答 ${x.active_people} 人`)] };
+      return { cells: [`<b>${esc(r.kind)}</b>`, fmt(r.at), r.kind === '工項別名' ? `${x.work_items} 個工項、${x.aliases} 個別名${x.unknown?.length ? `<br><span class="warn">找不到工項：${esc(x.unknown.join('、'))}，請檢查名稱</span>` : ''}` : esc(r.kind === '題庫' ? `${x.work_items} 個工項、${x.questions} 題` : `通訊錄 ${x.staff} 人、人資異動 ${x.hr_events} 筆、可作答 ${x.active_people} 人`)] };
     })) : '<p class="warn">尚未收到任何同步，請確認 Apps Script 已執行 setup。</p>';
   });
 }
